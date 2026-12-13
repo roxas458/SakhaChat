@@ -283,6 +283,7 @@ app.post('/api/groups', auth, (req, res) => {
     insertMember.run(groupId, req.userId);
     for (const uid of uniqueIds) insertMember.run(groupId, uid);
 
+    for(const uid of [req.userId,...uniqueIds])io.to('user_'+uid).emit('group_sync',{groupId});
     res.json({ id: groupId, name: groupName, creatorId: req.userId, memberIds: [req.userId, ...uniqueIds] });
   } catch (e) {
     res.status(500).json({ error: 'Не удалось создать группу' });
@@ -352,6 +353,16 @@ app.get('/api/groups/:id/messages', auth, (req, res) => {
   res.json(toNumArr(msgs).reverse());
 });
 
+app.patch('/api/groups/:id', auth, (req,res)=>{
+  const groupId=Number(req.params.id), name=req.body?.name;
+  if(!Number.isSafeInteger(groupId)||groupId<1||typeof name!=='string'||!name.trim()||name.trim().length>40)return res.status(400).json({error:'Invalid group'});
+  const g=db.prepare('SELECT creator_id FROM groups WHERE id=?').get(groupId);
+  if(!g||Number(g.creator_id)!==req.userId)return res.status(403).json({error:'No access'});
+  db.prepare('UPDATE groups SET name=? WHERE id=?').run(name.trim(),groupId);
+  for(const u of db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(groupId))io.to('user_'+u.user_id).emit('group_sync',{groupId});
+  res.json({ok:true});
+});
+
 app.post('/api/groups/:id/members', auth, (req, res) => {
   const groupId = parseInt(req.params.id, 10);
   const { userId } = req.body || {};
@@ -371,6 +382,7 @@ app.post('/api/groups/:id/members', auth, (req, res) => {
   if (Number(count.c) >= MAX_GROUP_MEMBERS) return res.status(400).json({ error: `Максимум ${MAX_GROUP_MEMBERS} участников` });
 
   db.prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)').run(groupId, newUserId);
+  for(const u of db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(groupId))io.to('user_'+u.user_id).emit('group_sync',{groupId});
   res.json({ ok: true });
 });
 
@@ -390,6 +402,7 @@ app.delete('/api/groups/:id/members/:userId', auth, (req, res) => {
   if (isSelf && isCreator) return res.status(400).json({ error: 'Создатель не может выйти. Удалите группу.' });
 
   db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(groupId, targetId);
+  for(const uid of [targetId,...db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(groupId).map(u=>u.user_id)])io.to('user_'+uid).emit('group_sync',{groupId});
   res.json({ ok: true });
 });
 
@@ -399,9 +412,11 @@ app.delete('/api/groups/:id', auth, (req, res) => {
   if (!group) return res.status(404).json({ error: 'Группа не найдена' });
   if (Number(group.creator_id) !== req.userId) return res.status(403).json({ error: 'Только создатель может удалить' });
 
+  const formerMembers=db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(groupId);
   db.prepare('DELETE FROM group_messages WHERE group_id = ?').run(groupId);
   db.prepare('DELETE FROM group_members WHERE group_id = ?').run(groupId);
   db.prepare('DELETE FROM groups WHERE id = ?').run(groupId);
+  for(const u of formerMembers)io.to('user_'+u.user_id).emit('group_sync',{groupId});
   res.json({ ok: true });
 });
 

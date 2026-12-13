@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sakhachat/main.dart';
 import 'package:sakhachat/api.dart';
 void main(){
+  TestWidgetsFlutterBinding.ensureInitialized();
+  FlutterSecureStorage.setMockInitialValues({});
   testWidgets('login and language switch',(tester)async{
     await tester.pumpWidget(const SakhaApp());
     expect(find.text('SakhaChat'),findsOneWidget);

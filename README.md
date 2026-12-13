@@ -1,6 +1,8 @@
 # SakhaChat
 
-Open-source messenger with Russian and Sakha interfaces. Development release 1.2.0.
+SakhaChat is an open-source cross-platform messenger with Sakha and Russian interfaces, real-time private and group conversations, media sharing and native Flutter clients.
+
+**Development release 1.3.0 — Flutter migration.** Built with Flutter, Dart, Node.js, Express, Socket.IO and SQLite. MIT licensed. Android experimental builds via GitHub Actions; iOS and desktop remain development targets.
 
 ## Local development
 
@@ -26,7 +28,7 @@ Development software, not audited for production. Use HTTPS, persistent database
 
 ## Advanced messaging API
 
-See [API reference](docs/messaging-api.md) for private/group messages, replies, forwarding, reactions, pins, receipts, search and pagination. Flutter sources are in `client/flutter/`. The old web client remains available; advanced controls are being migrated to Flutter. Back up the database before upgrading.
+See [API reference](docs/messaging-api.md) for private/group messages, replies, forwarding, reactions, pins, receipts, search and pagination. Flutter sources are in `client/flutter/`. The old web client remains available. Flutter now includes profile and group management, native media controls, optional secure session persistence and an opt-in encrypted text history cache. Back up the database before upgrading.
 
 ## Roadmap
 

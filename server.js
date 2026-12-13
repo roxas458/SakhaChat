@@ -201,7 +201,7 @@ app.get('/api/chats', auth, (req, res) => {
 app.get('/api/messages/:userId', auth, (req, res) => {
   const otherId = parseInt(req.params.userId, 10);
   const msgs = db.prepare(`
-    SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at FROM messages
+    SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at, deleted_at, edited_at FROM messages
     WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
     ORDER BY id DESC LIMIT 200
   `).all(req.userId, otherId, otherId, req.userId);
@@ -212,7 +212,7 @@ app.get('/api/messages/:userId', auth, (req, res) => {
 
 app.get('/api/saved-messages', auth, (req, res) => {
   const msgs = db.prepare(`
-    SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at FROM messages
+    SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at, deleted_at, edited_at FROM messages
     WHERE sender_id = ? AND receiver_id = ?
     ORDER BY id DESC LIMIT 200
   `).all(req.userId, req.userId);
@@ -241,6 +241,7 @@ app.post('/api/messages', auth, (req, res) => {
   ).run(req.userId, req.userId, textStr, pCheck.value, vCheck.value, voiceDur);
 
   const msg = toNum(db.prepare('SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at FROM messages WHERE id = ?').get(result.lastInsertRowid));
+  messaging.legacy('direct', req.userId, req.userId, msg);
   res.json(msg);
 });
 
@@ -340,7 +341,7 @@ app.get('/api/groups/:id/messages', auth, (req, res) => {
 
   const msgs = db.prepare(`
     SELECT 
-      gm.id, gm.group_id, gm.sender_id, gm.text, gm.photo, gm.voice, gm.voice_duration, gm.created_at,
+      gm.id, gm.group_id, gm.sender_id, gm.text, gm.photo, gm.voice, gm.voice_duration, gm.created_at, gm.deleted_at, gm.edited_at,
       u.display_name AS sender_name
     FROM group_messages gm
     JOIN users u ON u.id = gm.sender_id
@@ -403,6 +404,8 @@ app.delete('/api/groups/:id', auth, (req, res) => {
   db.prepare('DELETE FROM groups WHERE id = ?').run(groupId);
   res.json({ ok: true });
 });
+
+const messaging = require('./messaging')(app, io, db, auth, validatePhoto, validateVoice);
 
 // Socket.io
 io.use((socket, next) => {
@@ -488,6 +491,7 @@ io.on('connection', (socket) => {
     const msg = toNum(db.prepare('SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at FROM messages WHERE id = ?').get(result.lastInsertRowid));
 
     if (recipient !== socket.userId) io.to('user_' + recipient).emit('new_message', msg);
+    messaging.legacy('direct', recipient, socket.userId, msg);
     if (typeof callback === 'function') callback(msg);
   });
 
@@ -521,6 +525,7 @@ io.on('connection', (socket) => {
 
     const members = db.prepare('SELECT user_id FROM group_members WHERE group_id = ? AND user_id != ?').all(gid, socket.userId);
     for (const member of members) io.to('user_' + Number(member.user_id)).emit('new_group_message', msg);
+    messaging.legacy('group', gid, socket.userId, msg);
     if (typeof callback === 'function') callback(msg);
   });
 

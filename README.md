@@ -1,6 +1,6 @@
 # SakhaChat
 
-Open-source messenger with Russian and Sakha interfaces. Development release 1.1.0.
+Open-source messenger with Russian and Sakha interfaces. Development release 1.2.0.
 
 ## Local development
 
@@ -23,6 +23,10 @@ The web app now includes a manifest and network-only service worker. Installabil
 ## Security
 
 Development software, not audited for production. Use HTTPS, persistent database storage, backups, rate limits and access controls before public deployment. Messages are stored on the server, not end-to-end encrypted. Do not send sensitive information. New passwords require at least eight characters (maximum 72 UTF-8 bytes).
+
+## Advanced messaging API
+
+See [API reference](docs/messaging-api.md) for private/group messages, replies, forwarding, reactions, pins, receipts, search and pagination. Flutter sources are in `client/flutter/`. The old web client remains available; advanced controls are being migrated to Flutter. Back up the database before upgrading.
 
 ## Roadmap
 

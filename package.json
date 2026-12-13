@@ -1,14 +1,14 @@
 {
   "name": "sakhachat",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "main": "server.js",
   "engines": {
     "node": ">=22.5.0"
   },
   "scripts": {
     "start": "node --experimental-sqlite server.js",
-    "check": "node --check server.js && node --check db.js && node --check public/app.js && node --check public/sw.js && node --check public/install.js",
-    "test": "node --experimental-sqlite --test test/smoke.test.js"
+    "check": "node --check server.js && node --check db.js && node --check public/app.js && node --check public/sw.js && node --check public/install.js && node --check messaging.js",
+    "test": "node --experimental-sqlite --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

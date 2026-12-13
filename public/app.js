@@ -1393,6 +1393,7 @@ function formatDateForDivider(dateStr) {
 }
 
 function appendMessage(msg, animate) {
+  if (msg.deleted_at) return;
   const container = document.getElementById('messages');
   
   const lastMsgEl = container.querySelector('.message:last-child');

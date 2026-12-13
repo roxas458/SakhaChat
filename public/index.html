@@ -34,7 +34,7 @@
         <h2 data-i18n="registerTitle">Регистрация</h2>
         <input type="text" id="reg-username" placeholder="Логин" autocomplete="username" data-i18n-placeholder="loginPlaceholder">
         <input type="text" id="reg-display" placeholder="Отображаемое имя" autocomplete="name" data-i18n-placeholder="displayNamePlaceholder">
-        <input type="password" id="reg-password" placeholder="Пароль" autocomplete="new-password" data-i18n-placeholder="passwordPlaceholder">
+        <input type="password" id="reg-password" minlength="8" placeholder="Пароль" autocomplete="new-password" data-i18n-placeholder="passwordPlaceholder">
         <button onclick="register()" data-i18n="registerBtn">Создать</button>
         <p class="switch"><span data-i18n="haveAccount">Есть аккаунт?</span> <a onclick="showLogin()" data-i18n="login">Вход</a></p>
         <p class="error" id="reg-error"></p>

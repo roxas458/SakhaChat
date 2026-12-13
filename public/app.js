@@ -66,7 +66,7 @@ const i18n = {
     bioHint: 'До 150 символов. Видно другим пользователям.',
     changePassword: 'Смена пароля',
     currentPassword: 'Текущий пароль',
-    newPassword: 'Новый пароль (от 4 символов)',
+    newPassword: 'Новый пароль (от 8 символов)',
     passwordHint: 'Оставьте пустым, если не хотите менять',
     appearance: 'Оформление',
     darkTheme: 'Тёмная тема',
@@ -187,7 +187,7 @@ const i18n = {
     bioHint: '150 бэлиэҕэ дылы. Атын дьоҥҥо көстөр.',
     changePassword: 'Кистэли уларытыы',
     currentPassword: 'Билиҥҥи кистэл',
-    newPassword: 'Саҥа кистэл (4 бэлиэттэн)',
+    newPassword: 'Саҥа кистэл (8 бэлиэттэн)',
     passwordHint: 'Уларыппат буоллаххына, кураанах хааллар',
     appearance: 'Көстүү',
     darkTheme: 'Хараҥа тиэмэ',
@@ -1003,7 +1003,8 @@ function connectSocket() {
     }
   });
 
-  socket.on('connect_error', () => {
+  socket.on('connect_error', (error) => {
+    if (error?.message !== 'Unauthorized') return;
     localStorage.removeItem('sakhachat_token');
     localStorage.removeItem('sakhachat_user');
     location.reload();

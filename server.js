@@ -435,13 +435,15 @@ io.on('connection', (socket) => {
     socket.join('group_' + Number(g.group_id));
   }
 
-  socket.on('join_group', ({ groupId } = {}) => {
+  socket.on('join_group', (data) => {
+    const { groupId } = data || {};
     const gid = parseInt(groupId, 10);
     if (!Number.isFinite(gid)) return;
     if (isGroupMember(gid, socket.userId)) socket.join('group_' + gid);
   });
 
-  socket.on('typing', ({ to, isTyping } = {}) => {
+  socket.on('typing', (data) => {
+    const { to, isTyping } = data || {};
     if (!to) return;
     const recipient = Number(to);
     if (!Number.isSafeInteger(recipient) || !onlineUsers.has(recipient)) return;

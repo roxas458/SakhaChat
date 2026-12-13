@@ -1,5 +1,6 @@
 const { DatabaseSync } = require('node:sqlite');
-const db = new DatabaseSync('sakhachat.db');
+const db = new DatabaseSync(process.env.DATABASE_PATH || 'sakhachat.db');
+db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (

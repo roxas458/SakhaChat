@@ -9,7 +9,10 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
+app.disable('x-powered-by');
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.use(express.json({ limit: '5mb' }));
+app.get('/api/health', (req, res) => res.json({ ok: true, version: require('./package.json').version }));
 app.use(express.static('public'));
 
 // Превращает BigInt в Number
@@ -29,7 +32,7 @@ function validatePhoto(photo) {
   if (!photo) return { ok: true, value: '' };
   const s = String(photo).trim();
   if (s === '') return { ok: true, value: '' };
-  if (!s.startsWith('data:image/')) return { ok: false, error: 'Некорректный формат фото' };
+  if (!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(s)) return { ok: false, error: 'Некорректный формат фото' };
   if (s.length > MAX_PHOTO_LEN) return { ok: false, error: 'Фото слишком большое (макс. ~200 КБ)' };
   return { ok: true, value: s };
 }
@@ -40,14 +43,14 @@ function validateVoice(voice) {
   if (!voice) return { ok: true, value: '' };
   const s = String(voice).trim();
   if (s === '') return { ok: true, value: '' };
-  if (!s.startsWith('data:audio/')) return { ok: false, error: 'Некорректный формат голосового' };
+  if (!/^data:audio\/(?:webm|ogg|mp4|mpeg|wav|x-wav|aac|m4a|x-m4a)(?:;codecs=[a-z0-9.,-]+)?;base64,[A-Za-z0-9+/]+={0,2}$/i.test(s)) return { ok: false, error: 'Некорректный формат голосового' };
   if (s.length > MAX_VOICE_LEN) return { ok: false, error: 'Голосовое слишком большое (макс. ~500 КБ)' };
   return { ok: true, value: s };
 }
 
 // Auth middleware
 function auth(req, res, next) {
-  const token = req.headers.authorization?.replace('Bearer ', '');
+  const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
   if (!token) return res.status(401).json({ error: 'No token' });
   const session = db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
   if (!session) return res.status(401).json({ error: 'Invalid token' });
@@ -58,9 +61,8 @@ function auth(req, res, next) {
 
 // Register
 app.post('/api/register', (req, res) => {
-  const { username, password, displayName } = req.body;
-  if (!username || !password || !displayName) return res.status(400).json({ error: 'All fields required' });
-  if (username.length < 3 || password.length < 4) return res.status(400).json({ error: 'Too short' });
+  const { username, password, displayName } = req.body || {};
+  if (typeof username !== 'string' || typeof password !== 'string' || typeof displayName !== 'string' || username.trim().length < 3 || username.length > 40 || !displayName.trim() || displayName.length > 40 || password.length < 8 || Buffer.byteLength(password) > 72) return res.status(400).json({ error: 'Username 3–40, display name 1–40, password at least 8 characters and at most 72 bytes' });
   try {
     const hash = bcrypt.hashSync(password, 10);
     const result = db.prepare('INSERT INTO users (username, password, display_name) VALUES (?, ?, ?)').run(username, hash, displayName);
@@ -73,7 +75,8 @@ app.post('/api/register', (req, res) => {
 
 // Login
 app.post('/api/login', (req, res) => {
-  const { username, password } = req.body;
+  const { username, password } = req.body || {};
+  if (typeof username !== 'string' || typeof password !== 'string' || username.length > 40 || Buffer.byteLength(password) > 72) return res.status(401).json({ error: 'Invalid credentials' });
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
   if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: 'Invalid credentials' });
   const token = crypto.randomBytes(32).toString('hex');
@@ -85,6 +88,7 @@ app.post('/api/login', (req, res) => {
 // Logout
 app.post('/api/logout', auth, (req, res) => {
   db.prepare('DELETE FROM sessions WHERE token = ?').run(req.token);
+  for (const socket of io.sockets.sockets.values()) if (socket.data.sessionToken === req.token) socket.disconnect(true);
   res.json({ ok: true });
 });
 
@@ -142,18 +146,20 @@ app.post('/api/profile', auth, (req, res) => {
     if (avatarStr === '') {
       db.prepare('UPDATE users SET avatar = "" WHERE id = ?').run(req.userId);
     } else {
-      if (!avatarStr.startsWith('data:image/')) return res.status(400).json({ error: 'Некорректный формат аватара' });
+      if (!validatePhoto(avatarStr).ok) return res.status(400).json({ error: 'Некорректный формат аватара' });
       if (avatarStr.length > 70000) return res.status(400).json({ error: 'Аватар слишком большой (макс. ~50 КБ)' });
       db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(avatarStr, req.userId);
     }
   }
   if (newPassword) {
     if (!currentPassword) return res.status(400).json({ error: 'Введите текущий пароль' });
-    if (newPassword.length < 4) return res.status(400).json({ error: 'Новый пароль от 4 символов' });
+    if (typeof newPassword !== 'string' || typeof currentPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72) return res.status(400).json({ error: 'Новый пароль: от 8 символов, максимум 72 байта' });
     const user = db.prepare('SELECT password FROM users WHERE id = ?').get(req.userId);
     if (!bcrypt.compareSync(currentPassword, user.password)) return res.status(400).json({ error: 'Текущий пароль неверен' });
     const hash = bcrypt.hashSync(newPassword, 10);
     db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash, req.userId);
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.userId, req.token);
+    for (const socket of io.sockets.sockets.values()) if (socket.userId === req.userId && socket.data.sessionToken !== req.token) socket.disconnect(true);
   }
   const updated = db.prepare('SELECT id, username, display_name, bio, status, avatar, created_at FROM users WHERE id = ?').get(req.userId);
   res.json({ id: Number(updated.id), username: updated.username, displayName: updated.display_name, bio: updated.bio || '', status: updated.status || '', avatar: updated.avatar || '', createdAt: updated.created_at });
@@ -161,7 +167,7 @@ app.post('/api/profile', auth, (req, res) => {
 
 // Поиск
 app.get('/api/users', auth, (req, res) => {
-  const q = (req.query.q || '').toLowerCase().trim();
+  const q = typeof req.query.q === 'string' ? req.query.q.toLowerCase().trim() : '';
   if (!q || q.length < 3) return res.json([]);
   const users = db.prepare('SELECT id, username, display_name FROM users WHERE LOWER(username) = ? AND id != ? LIMIT 1').all(q, req.userId);
   res.json(toNumArr(users).map(u => ({ id: u.id, username: u.username, displayName: u.display_name })));
@@ -197,9 +203,9 @@ app.get('/api/messages/:userId', auth, (req, res) => {
   const msgs = db.prepare(`
     SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at FROM messages
     WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
-    ORDER BY created_at ASC LIMIT 200
+    ORDER BY id DESC LIMIT 200
   `).all(req.userId, otherId, otherId, req.userId);
-  res.json(toNumArr(msgs));
+  res.json(toNumArr(msgs).reverse());
 });
 
 // ============ ИЗБРАННОЕ ============
@@ -208,14 +214,14 @@ app.get('/api/saved-messages', auth, (req, res) => {
   const msgs = db.prepare(`
     SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at FROM messages
     WHERE sender_id = ? AND receiver_id = ?
-    ORDER BY created_at ASC LIMIT 200
+    ORDER BY id DESC LIMIT 200
   `).all(req.userId, req.userId);
-  res.json(toNumArr(msgs));
+  res.json(toNumArr(msgs).reverse());
 });
 
 app.post('/api/messages', auth, (req, res) => {
   const { text, photo, voice, voiceDuration } = req.body || {};
-  const textStr = (text || '').trim();
+  const textStr = typeof text === 'string' ? text.trim() : '';
 
   const pCheck = validatePhoto(photo);
   if (!pCheck.ok) return res.status(400).json({ error: pCheck.error });
@@ -339,10 +345,10 @@ app.get('/api/groups/:id/messages', auth, (req, res) => {
     FROM group_messages gm
     JOIN users u ON u.id = gm.sender_id
     WHERE gm.group_id = ?
-    ORDER BY gm.created_at ASC LIMIT 200
+    ORDER BY gm.id DESC LIMIT 200
   `).all(groupId);
 
-  res.json(toNumArr(msgs));
+  res.json(toNumArr(msgs).reverse());
 });
 
 app.post('/api/groups/:id/members', auth, (req, res) => {
@@ -400,10 +406,12 @@ app.delete('/api/groups/:id', auth, (req, res) => {
 
 // Socket.io
 io.use((socket, next) => {
-  const token = socket.handshake.auth.token;
+  const token = socket.handshake.auth?.token;
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return next(new Error('Unauthorized'));
   const session = db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
   if (!session) return next(new Error('Unauthorized'));
   socket.userId = Number(session.user_id);
+  socket.data.sessionToken = token;
   next();
 });
 
@@ -411,7 +419,13 @@ const onlineUsers = new Map();
 const typingTimers = new Map();
 
 io.on('connection', (socket) => {
-  onlineUsers.set(socket.userId, socket.id);
+  socket.join('user_' + socket.userId);
+  socket.use((packet, next) => {
+    if (!db.prepare('SELECT 1 FROM sessions WHERE token = ?').get(socket.data.sessionToken)) { socket.disconnect(true); return; }
+    next();
+  });
+  if (!onlineUsers.has(socket.userId)) onlineUsers.set(socket.userId, new Set());
+  onlineUsers.get(socket.userId).add(socket.id);
   
   db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId);
   io.emit('online', Array.from(onlineUsers.keys()));
@@ -421,16 +435,17 @@ io.on('connection', (socket) => {
     socket.join('group_' + Number(g.group_id));
   }
 
-  socket.on('join_group', ({ groupId }) => {
+  socket.on('join_group', ({ groupId } = {}) => {
     const gid = parseInt(groupId, 10);
     if (!Number.isFinite(gid)) return;
     if (isGroupMember(gid, socket.userId)) socket.join('group_' + gid);
   });
 
-  socket.on('typing', ({ to, isTyping }) => {
+  socket.on('typing', ({ to, isTyping } = {}) => {
     if (!to) return;
-    const receiverSocket = onlineUsers.get(to);
-    if (!receiverSocket) return;
+    const recipient = Number(to);
+    if (!Number.isSafeInteger(recipient) || !onlineUsers.has(recipient)) return;
+    const receiverSocket = 'user_' + recipient;
 
     io.to(receiverSocket).emit('user_typing', { from: socket.userId, isTyping: !!isTyping });
 
@@ -451,9 +466,10 @@ io.on('connection', (socket) => {
   // Личное сообщение
   socket.on('send_message', (data, callback) => {
     const { to, text, photo, voice, voiceDuration } = data || {};
-    if (!to) return;
+    const recipient = Number(to);
+    if (!Number.isSafeInteger(recipient) || recipient < 1 || !db.prepare('SELECT 1 FROM users WHERE id = ?').get(recipient)) return;
 
-    const textStr = (text || '').trim();
+    const textStr = typeof text === 'string' ? text.trim() : '';
     const pCheck = validatePhoto(photo);
     const vCheck = validateVoice(voice);
     if (!pCheck.ok || !vCheck.ok) return;
@@ -465,13 +481,12 @@ io.on('connection', (socket) => {
 
     const result = db.prepare(
       'INSERT INTO messages (sender_id, receiver_id, text, photo, voice, voice_duration) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(socket.userId, to, textStr, pCheck.value, vCheck.value, voiceDur);
+    ).run(socket.userId, recipient, textStr, pCheck.value, vCheck.value, voiceDur);
 
     const msg = toNum(db.prepare('SELECT id, sender_id, receiver_id, text, photo, voice, voice_duration, created_at FROM messages WHERE id = ?').get(result.lastInsertRowid));
 
-    const receiverSocket = onlineUsers.get(to);
-    if (receiverSocket) io.to(receiverSocket).emit('new_message', msg);
-    if (callback) callback(msg);
+    if (recipient !== socket.userId) io.to('user_' + recipient).emit('new_message', msg);
+    if (typeof callback === 'function') callback(msg);
   });
 
   // Групповое сообщение
@@ -481,7 +496,7 @@ io.on('connection', (socket) => {
     if (!Number.isFinite(gid)) return;
     if (!isGroupMember(gid, socket.userId)) return;
 
-    const textStr = (text || '').trim();
+    const textStr = typeof text === 'string' ? text.trim() : '';
     const pCheck = validatePhoto(photo);
     const vCheck = validateVoice(voice);
     if (!pCheck.ok || !vCheck.ok) return;
@@ -502,11 +517,15 @@ io.on('connection', (socket) => {
     `).get(result.lastInsertRowid);
     const msg = toNum(row);
 
-    socket.to('group_' + gid).emit('new_group_message', msg);
-    if (callback) callback(msg);
+    const members = db.prepare('SELECT user_id FROM group_members WHERE group_id = ? AND user_id != ?').all(gid, socket.userId);
+    for (const member of members) io.to('user_' + Number(member.user_id)).emit('new_group_message', msg);
+    if (typeof callback === 'function') callback(msg);
   });
 
   socket.on('disconnect', () => {
+    const connections = onlineUsers.get(socket.userId);
+    connections?.delete(socket.id);
+    if (connections?.size) return;
     onlineUsers.delete(socket.userId);
 
     for (const [key, timer] of typingTimers.entries()) {

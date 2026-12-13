@@ -99,10 +99,18 @@ class _ConversationState extends State<Conversation>{
   Future<void> refresh({bool older=false})async{
     if(!mounted)return;if(busy){dirty=true;return;}busy=true;final q=query,p=pinned,first=messages.isEmpty?null:messages.first['id'];
     try{
-      final page=await widget.api.call(path,query:{'limit':'40',if(q.isNotEmpty)'q':q,if(p)'pinned':'1',if(older&&first!=null)'before':'$first'}) as Json;
+      final limit=older?40:(messages.length>40?messages.length.clamp(40,100).toInt():40);
+      final page=await widget.api.call(path,query:{'limit':'$limit',if(q.isNotEmpty)'q':q,if(p)'pinned':'1',if(older&&first!=null)'before':'$first'}) as Json;
       if(!mounted||q!=query||p!=pinned){dirty=true;return;}
       final incoming=(page['messages'] as List).cast<Json>();
-      setState((){if(older){messages=[...incoming,...messages];}else{messages=incoming;}more=page['hasMore']==true;error=null;});
+      setState((){
+        if(older){messages=[...incoming,...messages];more=page['hasMore']==true;}
+        else if(incoming.isNotEmpty&&messages.length>100){
+          final cutoff=incoming.first['id'] as int;
+          messages=[...messages.where((m)=>(m['id'] as int)<cutoff),...incoming];
+        }else{messages=incoming;more=page['hasMore']==true;}
+        error=null;
+      });
       for(final m in incoming){final id=m['id'] as int;if(m['sender_id']!=widget.user['id']&&m['deleted_at']==null&&delivered.add(id)){
         unawaited(widget.api.call('$path/$id/receipt',method:'PUT',body:{'read':false}).then<void>((_){}).catchError((Object _){delivered.remove(id);}));
       }}

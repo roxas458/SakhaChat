@@ -2,6 +2,8 @@ name: SakhaChat validation
 on:
   workflow_dispatch:
   pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -16,6 +18,7 @@ jobs:
       - run: npm run check
       - run: npm test
   android:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -40,6 +43,7 @@ jobs:
           name: SakhaChat-Android-experimental
           path: client/flutter/build/app/outputs/flutter-apk/app-release.apk
   ios:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     defaults:
       run:

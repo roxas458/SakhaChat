@@ -4,8 +4,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const privacy=require('./server/privacy');
-const digest=privacy.digest;
+const {registerSecurity,digest}=require('./server/modules/security');
 const db = require('./server/pg-compat').create();
 async function start(){
 await db.initialize();
@@ -67,8 +66,7 @@ async function auth(req, res, next) {
 }
 
 const moderation = await require('./server/moderation-pg')(app,db,auth);
-privacy(app,db,auth,io,()=>broadcastPresence());
-require('./server/identity')(app,db,auth);
+registerSecurity({app,db,auth,io,refreshPresence:()=>broadcastPresence()});
 
 // Register
 app.post('/api/register', moderation.limit('register',10,3600000), async (req, res)=> {

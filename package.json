@@ -1,13 +1,13 @@
 {
   "name": "sakhachat",
-  "version": "1.6.6-dev.2",
+  "version": "1.7.0-dev.1",
   "main": "server-pg.js",
   "engines": {
     "node": ">=22.5.0"
   },
   "scripts": {
     "start": "node server-pg.js",
-    "check": "node --check server.js && node --check db.js && node --check public/app.js && node --check public/sw.js && node --check public/install.js && node --check messaging.js && node --check server/moderation.js && node --check server/postgres.js && node --check server-pg.js && node --check messaging-pg.js && node --check server/moderation-pg.js && node --check server/pg-compat.js && node --check server/privacy.js && node --check server/identity.js && node --check server/prekeys.js && node --check server/modules/security/index.js && node --check server/modules/security/privacy.js && node --check server/modules/security/identity.js && node --check server/modules/security/prekeys.js",
+    "check": "node --check server.js && node --check db.js && node --check public/app.js && node --check public/sw.js && node --check public/install.js && node --check messaging.js && node --check server/moderation.js && node --check server/postgres.js && node --check server-pg.js && node --check messaging-pg.js && node --check server/moderation-pg.js && node --check server/pg-compat.js && node --check server/privacy.js && node --check server/identity.js && node --check server/prekeys.js && node --check server/modules/security/index.js && node --check server/modules/security/privacy.js && node --check server/modules/security/identity.js && node --check server/modules/security/prekeys.js && node --check server/core/rows.js && node --check server/modules/media/index.js && node --check server/modules/auth/middleware.js && node --check server/modules/auth/index.js && node --check server/modules/accounts/index.js && node --check server/modules/messaging/index.js && node --check server/modules/groups/index.js && node --check server/modules/presence/index.js",
     "test": "node --experimental-sqlite --test test/*.test.js",
     "db:init": "node -e \"const db=require('./server/postgres').createDatabase();db.initialize().then(()=>db.close()).catch(e=>{console.error(e.message);process.exitCode=1;return db.close()})\"",
     "start:postgres": "node server-pg.js",

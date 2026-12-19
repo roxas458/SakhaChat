@@ -1,0 +1,3 @@
+# PostgreSQL transition
+
+The initial PostgreSQL schema is in `db/postgres/001_initial.sql`. This is a clean-install target, not a live database migration. The existing server still uses SQLite until asynchronous routes and socket handlers are ported and tested. Docker currently runs SQLite with a persistent volume. Bind to localhost and use an HTTPS reverse proxy for VPS deployment. Do not delete the old database. Reports are stored for later authorized moderation; no moderator UI is implemented. Rate limits are process-local. Blocking prevents new direct messages and typing, not shared group messages.

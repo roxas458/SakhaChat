@@ -1,5 +1,5 @@
 // Advanced messaging API. Legacy routes remain available.
-module.exports = function registerMessaging(app, io, db, auth, validatePhoto, validateVoice) {
+module.exports = function registerMessaging(app, io, db, auth, validatePhoto, validateVoice, moderation) {
   const tables = { direct: 'messages', group: 'group_messages' };
   const id = v => typeof v === 'number' || typeof v === 'string' ? (/^[1-9][0-9]*$/.test(String(v)) && Number.isSafeInteger(Number(v)) ? Number(v) : null) : null;
   const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -85,7 +85,8 @@ module.exports = function registerMessaging(app, io, db, auth, validatePhoto, va
     const hasMore=rows.length>limit; if(hasMore)rows.pop();
     res.json({messages:rows.reverse().map(m=>view(c,m)),hasMore});
   }));
-  app.post(path,auth,route((req,res,c)=>{
+  app.post(path,auth,moderation.limit('send',60,60000),route((req,res,c)=>{
+    if(c.kind==='direct'&&moderation.blocked(c.user,c.target))throw fail(403,'Conversation unavailable');
     const b=req.body||{};
     let text=typeof b.text==='string'?b.text.trim():'', photo=b.photo, voice=b.voice, duration=b.voiceDuration, forwarded=0;
     if(b.forward){

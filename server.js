@@ -59,8 +59,10 @@ function auth(req, res, next) {
   next();
 }
 
+const moderation = require('./server/moderation')(app,db,auth);
+
 // Register
-app.post('/api/register', (req, res) => {
+app.post('/api/register', moderation.limit('register',10,3600000), (req, res) => {
   const { username, password, displayName } = req.body || {};
   if (typeof username !== 'string' || typeof password !== 'string' || typeof displayName !== 'string' || username.trim().length < 3 || username.length > 40 || !displayName.trim() || displayName.length > 40 || password.length < 8 || Buffer.byteLength(password) > 72) return res.status(400).json({ error: 'Username 3–40, display name 1–40, password at least 8 characters and at most 72 bytes' });
   try {
@@ -74,7 +76,7 @@ app.post('/api/register', (req, res) => {
 });
 
 // Login
-app.post('/api/login', (req, res) => {
+app.post('/api/login', moderation.limit('login',20,60000), (req, res) => {
   const { username, password } = req.body || {};
   if (typeof username !== 'string' || typeof password !== 'string' || username.length > 40 || Buffer.byteLength(password) > 72) return res.status(401).json({ error: 'Invalid credentials' });
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
@@ -219,7 +221,7 @@ app.get('/api/saved-messages', auth, (req, res) => {
   res.json(toNumArr(msgs).reverse());
 });
 
-app.post('/api/messages', auth, (req, res) => {
+app.post('/api/messages', auth, moderation.limit('send',60,60000), (req, res) => {
   const { text, photo, voice, voiceDuration } = req.body || {};
   const textStr = typeof text === 'string' ? text.trim() : '';
 
@@ -420,7 +422,7 @@ app.delete('/api/groups/:id', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-const messaging = require('./messaging')(app, io, db, auth, validatePhoto, validateVoice);
+const messaging = require('./messaging')(app, io, db, auth, validatePhoto, validateVoice, moderation);
 
 // Socket.io
 io.use((socket, next) => {
@@ -465,6 +467,7 @@ io.on('connection', (socket) => {
     if (!to) return;
     const recipient = Number(to);
     if (!Number.isSafeInteger(recipient) || !onlineUsers.has(recipient)) return;
+    if(moderation.blocked(socket.userId,recipient)||!moderation.allow('typing:'+socket.userId,120,60000))return;
     const receiverSocket = 'user_' + recipient;
 
     io.to(receiverSocket).emit('user_typing', { from: socket.userId, isTyping: !!isTyping });
@@ -488,7 +491,9 @@ io.on('connection', (socket) => {
     const { to, text, photo, voice, voiceDuration } = data || {};
     const recipient = Number(to);
     if (!Number.isSafeInteger(recipient) || recipient < 1 || !db.prepare('SELECT 1 FROM users WHERE id = ?').get(recipient)) return;
+    if(moderation.blocked(socket.userId,recipient)){if(typeof callback==='function')callback({error:'Conversation unavailable'});return;}
 
+    if(!moderation.allow('send:'+socket.userId,60,60000))return;
     const textStr = typeof text === 'string' ? text.trim() : '';
     const pCheck = validatePhoto(photo);
     const vCheck = validateVoice(voice);

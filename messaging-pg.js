@@ -49,15 +49,18 @@ module.exports = async function registerMessaging(app, io, db, auth, validatePho
   app.get(path,auth,route(async (req,res,c)=>{
     const limit=req.query.limit===undefined?40:id(req.query.limit);
     const before=req.query.before===undefined?null:id(req.query.before);
+    const after=req.query.after===undefined?null:id(req.query.after);
+    if((req.query.after!==undefined&&!after)||(after&&before))throw fail(400,'Invalid cursor');
     const q=req.query.q===undefined?'':req.query.q;
     if(!limit||limit>100||(req.query.before!==undefined&&!before)||typeof q!=='string'||q.length>200)throw fail(400,'Invalid query');
     const clauses=[c.where], args=[...c.args];
+    if(after){clauses.push('id>?');args.push(after);}
     if(before){clauses.push('id<?');args.push(before);}
     if(q){clauses.push('deleted_at IS NULL AND strpos(lower(text),lower(?))>0');args.push(q);}
     if(req.query.pinned==='1')clauses.push('pinned=1 AND deleted_at IS NULL');
-    const rows=await db.prepare('SELECT * FROM '+c.table+' WHERE '+clauses.join(' AND ')+' ORDER BY id DESC LIMIT ?').all(...args,limit+1);
+    const rows=await db.prepare('SELECT * FROM '+c.table+' WHERE '+clauses.join(' AND ')+' ORDER BY id '+(after?'ASC':'DESC')+' LIMIT ?').all(...args,limit+1);
     const hasMore=rows.length>limit; if(hasMore)rows.pop();
-    res.json({messages:await Promise.all(rows.reverse().map(m=>view(c,m))),hasMore});
+    res.json({messages:await Promise.all((after?rows:rows.reverse()).map(m=>view(c,m))),hasMore});
   }));
   app.post(path,auth,moderation.limit('send',60,60000),route(async (req,res,c)=>{
     if(c.kind==='direct'&&(await moderation.blocked(c.user,c.target)||!await moderation.canMessage(c.user,c.target)))throw fail(403,'Conversation unavailable');

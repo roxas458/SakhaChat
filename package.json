@@ -1,19 +1,21 @@
 {
   "name": "sakhachat",
-  "version": "1.5.0-dev.1",
+  "version": "1.5.0-dev.2",
   "main": "server.js",
   "engines": {
     "node": ">=22.5.0"
   },
   "scripts": {
     "start": "node --experimental-sqlite server.js",
-    "check": "node --check server.js && node --check db.js && node --check public/app.js && node --check public/sw.js && node --check public/install.js && node --check messaging.js && node --check server/moderation.js",
-    "test": "node --experimental-sqlite --test test/*.test.js"
+    "check": "node --check server.js && node --check db.js && node --check public/app.js && node --check public/sw.js && node --check public/install.js && node --check messaging.js && node --check server/moderation.js && node --check server/postgres.js",
+    "test": "node --experimental-sqlite --test test/*.test.js",
+    "db:init": "node -e \"const db=require('./server/postgres').createDatabase();db.initialize().then(()=>db.close()).catch(e=>{console.error(e.message);process.exitCode=1;return db.close()})\""
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "express": "^4.19.2",
-    "socket.io": "^4.7.5"
+    "socket.io": "^4.7.5",
+    "pg": "^8.13.1"
   },
   "license": "MIT",
   "description": "SakhaChat is an open-source cross-platform messenger with Sakha and Russian interfaces, real-time private and group conversations, media sharing and native Flutter clients."

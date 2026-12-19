@@ -32,4 +32,5 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS session_id UUID DEFAULT gen_random
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
 CREATE UNIQUE INDEX IF NOT EXISTS sessions_public_id ON sessions(session_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS presence_visible BOOLEAN NOT NULL DEFAULT true;
+CREATE TABLE IF NOT EXISTS crypto_devices(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,signing_key TEXT NOT NULL,exchange_key TEXT NOT NULL,signature TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),revoked_at TIMESTAMPTZ,UNIQUE(user_id,signing_key));
 COMMIT;

@@ -68,6 +68,7 @@ async function auth(req, res, next) {
 
 const moderation = await require('./server/moderation-pg')(app,db,auth);
 privacy(app,db,auth,io,()=>broadcastPresence());
+require('./server/identity')(app,db,auth);
 
 // Register
 app.post('/api/register', moderation.limit('register',10,3600000), async (req, res)=> {

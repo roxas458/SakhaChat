@@ -1,0 +1,3 @@
+# Experimental cryptographic identity
+
+Ed25519 signs an X25519 public key with a domain-separated proof. Private seeds are stored using FlutterSecureStorage scoped to server origin and account. The registration helper is not yet wired into the UI. Authenticated device directory supports listing and owner revocation. Registration proves possession of a signing key, not the human identity of a contact or trust in a device. No prekey exchange, key-change notifications, ratchet, ciphertext transport or E2EE yet. Do not use this prototype to encrypt real conversations. Review key lifecycle, concurrent registration, enrollment authorization, directory authenticity, platform storage and interoperability before enabling. Existing chat transport remains unchanged.

@@ -67,7 +67,7 @@ async function auth(req, res, next) {
 }
 
 const moderation = await require('./server/moderation-pg')(app,db,auth);
-privacy(app,db,auth,io);
+privacy(app,db,auth,io,()=>broadcastPresence());
 
 // Register
 app.post('/api/register', moderation.limit('register',10,3600000), async (req, res)=> {
@@ -190,7 +190,7 @@ app.get('/api/users', auth, async (req, res)=> {
 app.get('/api/chats', auth, async (req, res)=> {
   const chats = await db.prepare(`
     SELECT 
-      u.id, u.username, u.display_name, u.last_seen, CASE WHEN u.profile_visible THEN u.status ELSE '' END AS status, CASE WHEN u.profile_visible THEN u.avatar ELSE '' END AS avatar,
+      u.id, u.username, u.display_name, CASE WHEN u.presence_visible THEN u.last_seen ELSE NULL END AS last_seen, CASE WHEN u.profile_visible THEN u.status ELSE '' END AS status, CASE WHEN u.profile_visible THEN u.avatar ELSE '' END AS avatar,
       MAX(m.created_at) as last_message_time
     FROM users u
     JOIN messages m ON (u.id = m.sender_id OR u.id = m.receiver_id)
@@ -451,6 +451,8 @@ io.use((socket,next)=>{Promise.resolve().then(async()=>{
 }).catch(()=>next(new Error('Unauthorized')));});
 
 const onlineUsers = new Map();
+let presenceQueue=Promise.resolve();
+function broadcastPresence(){presenceQueue=presenceQueue.catch(()=>{}).then(async()=>{const r=await db.query('SELECT id FROM users WHERE presence_visible=true AND id=ANY($1::integer[])',[Array.from(onlineUsers.keys())]);io.emit('online',r.rows.map(x=>x.id).filter(id=>onlineUsers.has(id)));});return presenceQueue;}
 const typingTimers = new Map();
 
 io.on('connection', async (socket)=> {
@@ -463,7 +465,7 @@ io.on('connection', async (socket)=> {
   onlineUsers.get(socket.userId).add(socket.id);
   
   db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId).catch(()=>{});
-  io.emit('online', Array.from(onlineUsers.keys()));
+  await broadcastPresence().catch(()=>{});
 
   const userGroups = []; // delivery uses authorized user rooms
   for (const g of userGroups) {
@@ -482,6 +484,7 @@ io.on('connection', async (socket)=> {
     if (!to) return;
     const recipient = Number(to);
     if (!Number.isSafeInteger(recipient) || !onlineUsers.has(recipient)) return;
+    if(!(await db.query('SELECT presence_visible FROM users WHERE id=$1',[socket.userId])).rows[0]?.presence_visible)return;
     if(await moderation.blocked(socket.userId,recipient)||!moderation.allow('typing:'+socket.userId,120,60000))return;
     const receiverSocket = 'user_' + recipient;
 
@@ -578,7 +581,7 @@ io.on('connection', async (socket)=> {
     }
     
     await db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId);
-    io.emit('online', Array.from(onlineUsers.keys()));
+    await broadcastPresence().catch(()=>{});
   });
 });
 

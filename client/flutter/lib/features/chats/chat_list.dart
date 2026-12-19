@@ -1,7 +1,5 @@
 part of '../../main.dart';
 
-import 'features/chats/data/chat_repository.dart';
-import 'features/chats/domain/chat.dart';
 
 class Chats extends StatefulWidget{
   const Chats({super.key,required this.api,required this.user,required this.sah,required this.toggle,required this.theme,required this.palette,required this.logout});

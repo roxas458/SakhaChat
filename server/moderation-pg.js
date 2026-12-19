@@ -12,5 +12,6 @@ module.exports=async function moderation(app,db,auth){
  app.put('/api/blocks/:id',auth,limit('blocks',30,60000),async (req,res)=>{const target=Number(req.params.id);if(!await exists(target)||target===req.userId)return res.status(400).json({error:'Invalid target'});await db.prepare('INSERT INTO user_blocks(owner_id,target_id) VALUES(?,?) ON CONFLICT DO NOTHING').run(req.userId,target);res.json({ok:true});});
  app.delete('/api/blocks/:id',auth,async (req,res)=>{if(!valid(req.params.id))return res.status(400).json({error:'Invalid target'});await db.prepare('DELETE FROM user_blocks WHERE owner_id=? AND target_id=?').run(req.userId,Number(req.params.id));res.json({ok:true});});
  app.post('/api/reports',auth,limit('reports',5,3600000),async (req,res)=>{const target=Number(req.body?.targetId),reason=req.body?.reason;if(!await exists(target)||target===req.userId||typeof reason!=='string'||!reason.trim()||reason.length>1000)return res.status(400).json({error:'Invalid report'});await db.prepare('INSERT INTO reports(reporter_id,target_id,reason) VALUES(?,?,?)').run(req.userId,target,reason.trim());res.status(201).json({ok:true});});
- return {blocked,allow,limit};
+ const canMessage=async(a,b)=>{if(a===b)return true;const r=await db.query('SELECT allow_new_messages OR EXISTS(SELECT 1 FROM messages WHERE sender_id=$1 AND receiver_id=$2 AND deleted_at IS NULL) AS allowed FROM users WHERE id=$1',[b,a]);return r.rows[0]?.allowed===true;};
+ return {blocked,allow,limit,canMessage};
 };

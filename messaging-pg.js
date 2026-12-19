@@ -60,7 +60,7 @@ module.exports = async function registerMessaging(app, io, db, auth, validatePho
     res.json({messages:await Promise.all(rows.reverse().map(m=>view(c,m))),hasMore});
   }));
   app.post(path,auth,moderation.limit('send',60,60000),route(async (req,res,c)=>{
-    if(c.kind==='direct'&&await moderation.blocked(c.user,c.target))throw fail(403,'Conversation unavailable');
+    if(c.kind==='direct'&&(await moderation.blocked(c.user,c.target)||!await moderation.canMessage(c.user,c.target)))throw fail(403,'Conversation unavailable');
     const b=req.body||{};
     const clientId=b.clientId??null;
     if(clientId!==null&&(typeof clientId!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(clientId)))throw fail(400,'Invalid client ID');

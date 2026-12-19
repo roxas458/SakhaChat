@@ -4,6 +4,8 @@ const http = require('http');
 const { Server } = require('socket.io');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const privacy=require('./server/privacy');
+const digest=privacy.digest;
 const db = require('./server/pg-compat').create();
 async function start(){
 await db.initialize();
@@ -57,7 +59,7 @@ function validateVoice(voice) {
 async function auth(req, res, next) {
   const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
   if (!token) return res.status(401).json({ error: 'No token' });
-  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(token);
+  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(digest(token));
   if (!session) return res.status(401).json({ error: 'Invalid token' });
   req.userId = Number(session.user_id);
   req.token = token;
@@ -65,6 +67,7 @@ async function auth(req, res, next) {
 }
 
 const moderation = await require('./server/moderation-pg')(app,db,auth);
+privacy(app,db,auth,io);
 
 // Register
 app.post('/api/register', moderation.limit('register',10,3600000), async (req, res)=> {
@@ -76,7 +79,7 @@ app.post('/api/register', moderation.limit('register',10,3600000), async (req, r
     const newId = await db.transaction(async()=>{
     const result = await db.prepare('INSERT INTO users (username, password, display_name) VALUES (?, ?, ?)').run(username, hash, displayName);
     const id = Number(result.lastInsertRowid);
-    await db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, id);
+    await db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(digest(token), id);
     return id;});
     res.json({ token, user: { id: newId, username, displayName, bio: '', status: '', avatar: '' } });
   } catch (e) { res.status(400).json({ error: 'Username taken' }); }
@@ -90,13 +93,13 @@ app.post('/api/login', moderation.limit('login',20,60000), async (req, res)=> {
   if (!user || !await bcrypt.compare(password, user.password)) return res.status(401).json({ error: 'Invalid credentials' });
   const token = crypto.randomBytes(32).toString('hex');
   const userId = Number(user.id);
-  await db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
+  await db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(digest(token), userId);
   res.json({ token, user: { id: userId, username: user.username, displayName: user.display_name, bio: user.bio || '', status: user.status || '', avatar: user.avatar || '' } });
 });
 
 // Logout
 app.post('/api/logout', auth, async (req, res)=> {
-  await db.prepare('DELETE FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').run(req.token);
+  await db.prepare('DELETE FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').run(digest(req.token));
   for (const socket of io.sockets.sockets.values()) if (socket.data.sessionToken === req.token) socket.disconnect(true);
   res.json({ ok: true });
 });
@@ -111,9 +114,10 @@ app.get('/api/me', auth, async (req, res)=> {
 // Профиль другого пользователя
 app.get('/api/user/:id', auth, async (req, res)=> {
   const otherId = parseInt(req.params.id, 10);
-  const user = await db.prepare('SELECT id, username, display_name, bio, status, avatar, created_at FROM users WHERE id = ?').get(otherId);
+  const user = await db.prepare('SELECT id, username, display_name, bio, status, avatar, created_at, profile_visible FROM users WHERE id = ?').get(otherId);
   if (!user) return res.status(404).json({ error: 'Not found' });
 
+  if(!user.profile_visible && otherId!==req.userId)return res.json({id:user.id,username:user.username,displayName:user.display_name,bio:'',status:'',avatar:'',createdAt:null,firstMessageAt:null});
   const firstMsg = await db.prepare(`
     SELECT created_at FROM messages 
     WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
@@ -167,7 +171,7 @@ app.post('/api/profile', auth, async (req, res)=> {
     if (!await bcrypt.compare(currentPassword, user.password)) return res.status(400).json({ error: 'Текущий пароль неверен' });
     const hash = await bcrypt.hash(newPassword, 10);
     await db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash, req.userId);
-    await db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.userId, req.token);
+    await db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.userId, digest(req.token));
     for (const socket of io.sockets.sockets.values()) if (socket.userId === req.userId && socket.data.sessionToken !== req.token) socket.disconnect(true);
   }
   const updated = await db.prepare('SELECT id, username, display_name, bio, status, avatar, created_at FROM users WHERE id = ?').get(req.userId);
@@ -186,7 +190,7 @@ app.get('/api/users', auth, async (req, res)=> {
 app.get('/api/chats', auth, async (req, res)=> {
   const chats = await db.prepare(`
     SELECT 
-      u.id, u.username, u.display_name, u.last_seen, u.status, u.avatar,
+      u.id, u.username, u.display_name, u.last_seen, CASE WHEN u.profile_visible THEN u.status ELSE '' END AS status, CASE WHEN u.profile_visible THEN u.avatar ELSE '' END AS avatar,
       MAX(m.created_at) as last_message_time
     FROM users u
     JOIN messages m ON (u.id = m.sender_id OR u.id = m.receiver_id)
@@ -439,7 +443,7 @@ const messaging = await require('./messaging-pg')(app, io, db, auth, validatePho
 io.use((socket,next)=>{Promise.resolve().then(async()=>{
   const token = socket.handshake.auth?.token;
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return next(new Error('Unauthorized'));
-  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(token);
+  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(digest(token));
   if (!session) return next(new Error('Unauthorized'));
   socket.userId = Number(session.user_id);
   socket.data.sessionToken = token;
@@ -452,7 +456,7 @@ const typingTimers = new Map();
 io.on('connection', async (socket)=> {
   socket.join('user_' + socket.userId);
   socket.use((packet,next)=>{Promise.resolve().then(async()=>{
-    if (!await db.prepare('SELECT 1 FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(socket.data.sessionToken)) { socket.disconnect(true); return; }
+    if (!await db.prepare('SELECT 1 FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(digest(socket.data.sessionToken))) { socket.disconnect(true); return; }
     next();
   }).catch(()=>socket.disconnect(true));});
   if (!onlineUsers.has(socket.userId)) onlineUsers.set(socket.userId, new Set());
@@ -502,7 +506,7 @@ io.on('connection', async (socket)=> {
     const { to, text, photo, voice, voiceDuration } = data || {};
     const recipient = Number(to);
     if (!Number.isSafeInteger(recipient) || recipient < 1 || !await db.prepare('SELECT 1 FROM users WHERE id = ?').get(recipient)) return;
-    if(await moderation.blocked(socket.userId,recipient)){if(typeof callback==='function')callback({error:'Conversation unavailable'});return;}
+    if(await moderation.blocked(socket.userId,recipient)||!await moderation.canMessage(socket.userId,recipient)){if(typeof callback==='function')callback({error:'Conversation unavailable'});return;}
 
     if(!moderation.allow('send:'+socket.userId,60,60000))return;
     const textStr = typeof text === 'string' ? text.trim() : '';

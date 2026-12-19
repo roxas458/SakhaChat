@@ -1,0 +1,3 @@
+# Privacy API
+
+GET /api/sessions lists own sessions without tokens. DELETE /api/sessions/:id revokes an owned session and disconnects its sockets. PostgreSQL stores SHA-256 digests of new random session tokens; old raw-token sessions require re-login and expire normally. GET/PUT /api/privacy supports profile_visible and allow_new_messages booleans. Disabling new messages permits direct replies only to people the recipient previously messaged. Profile hiding removes optional fields from direct profile and chat-list responses; usernames and display names remain discoverable. Presence is not yet private. Flutter settings UI and comprehensive privacy tests remain pending.

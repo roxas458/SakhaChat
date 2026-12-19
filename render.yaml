@@ -2,7 +2,7 @@ services:
   - type: web
     name: sakhachat
     runtime: node
-    plan: starter
+    plan: free
     autoDeployTrigger: off
     buildCommand: npm install --omit=dev
     startCommand: npm start
@@ -16,6 +16,6 @@ services:
           property: connectionString
 databases:
   - name: sakhachat-postgres
-    plan: basic-256mb
+    plan: free
     postgresMajorVersion: "16"
     ipAllowList: []

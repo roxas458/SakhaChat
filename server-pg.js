@@ -29,6 +29,9 @@ const {isGroupMember}=require('./server/modules/groups')({app,db,auth,io});
 const {broadcastPresence}=require('./server/modules/presence')({io,db,moderation,messaging,isGroupMember,validatePhoto,validateVoice});
 registerSecurity({app,db,auth,io,refreshPresence:broadcastPresence});
 app.use(require('./server/core/http-error'));
+let stopping=false;
+function shutdown(){if(stopping)return;stopping=true;const deadline=setTimeout(()=>process.exit(1),10000);deadline.unref();io.close(async()=>{try{await db.close();clearTimeout(deadline);}catch(e){console.error('Shutdown failed');process.exitCode=1;}});}
+process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`SakhaChat running on http://localhost:${PORT}`);

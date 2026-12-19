@@ -9,6 +9,7 @@ import 'core/realtime.dart';
 import 'core/event_bus.dart';
 import 'core/app_state.dart';
 import 'features/conversation/data/message_repository.dart';
+import 'features/conversation/domain/message.dart';
 import 'features/chats/data/chat_repository.dart';
 import 'features/chats/domain/chat.dart';
 import 'device_identity.dart';

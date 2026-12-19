@@ -24,9 +24,9 @@ List<Json> messages=[];Json? reply;String query='';bool pinned=false,more=false,
       final limit=older?40:(messages.length>40?messages.length.clamp(40,100).toInt():40);
       final page=await repository.rawPage(widget.chat,limit:limit,query:q,pinned:p,before:older?first as int?:null);
       if(!mounted||q!=query||p!=pinned){dirty=true;return;}
-      final incoming=(page['messages'] as List).cast<Json>();
+      final incoming=(page['messages'] as List).cast<Json>().map(SakhaMessage.fromJson).map((message)=>message.raw).toList();
       setState((){
-        if(older){messages=[...incoming,...messages];more=page['hasMore']==true;}
+        if(older){final existing=messages.map((m)=>m['id']).toSet();messages=[...incoming.where((m)=>!existing.contains(m['id'])),...messages];more=page['hasMore']==true;}
         else if(incoming.isNotEmpty&&messages.length>100){
           final cutoff=incoming.first['id'] as int;
           messages=[...messages.where((m)=>(m['id'] as int)<cutoff),...incoming];

@@ -15,7 +15,7 @@ function createDatabase(connectionString=process.env.DATABASE_URL){
   try{await client.query('BEGIN');const value=await context.run(client,fn);await client.query('COMMIT');return value;}
   catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
  }
- async function initialize(){const sql=await fs.readFile(path.join(__dirname,'../db/postgres/001_initial.sql'),'utf8');const client=await pool.connect();try{await client.query(sql);}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}}
+ async function initialize(){const sql=await fs.readFile(path.join(__dirname,'../db/postgres/001_initial.sql'),'utf8');const client=await pool.connect();try{await client.query('SELECT pg_advisory_lock(19370617)');await client.query(sql);}catch(e){await client.query('ROLLBACK');throw e;}finally{try{await client.query('SELECT pg_advisory_unlock(19370617)');}finally{client.release();}}}
  return {query,transaction,initialize,close:()=>pool.end()};
 }
 module.exports={createDatabase};

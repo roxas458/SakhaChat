@@ -18,7 +18,7 @@ class _SakhaAppState extends State<SakhaApp>{
   bool sah=false; ThemeMode mode=ThemeMode.system; int palette=0;
   static const colors=[Color(0xff5865d8),Color(0xff168b83),Color(0xffc05c83),Color(0xffbd7b32),Color(0xff547caa)];
   @override void initState(){super.initState();_load();}
-  Future<void> _load()async{final p=await SharedPreferences.getInstance();if(!mounted)return;setState(()=>{mode=ThemeMode.values[p.getInt('theme.mode')??0],palette=(p.getInt('theme.palette')??0).clamp(0,colors.length-1)});}
+  Future<void> _load()async{final p=await SharedPreferences.getInstance();if(!mounted)return;setState((){mode=ThemeMode.values[(p.getInt('theme.mode')??0).clamp(0,2)];palette=(p.getInt('theme.palette')??0).clamp(0,colors.length-1);});}
   Future<void> setMode()async{setState(()=>mode=mode==ThemeMode.dark?ThemeMode.light:ThemeMode.dark);final p=await SharedPreferences.getInstance();await p.setInt('theme.mode',mode.index);}
   Future<void> setPalette()async{setState(()=>palette=(palette+1)%colors.length);final p=await SharedPreferences.getInstance();await p.setInt('theme.palette',palette);}
   @override Widget build(BuildContext context){final seed=colors[palette];return MaterialApp(title:'SakhaChat',debugShowCheckedModeBanner:false,
@@ -83,7 +83,7 @@ class _LoginState extends State<Login>{
       const SizedBox(height:20),FilledButton(onPressed:busy?null:submit,child:Text(busy?'…':register?t('Создать аккаунт','Аккаунт оҥор'):t('Войти','Киир'))),
       TextButton(onPressed:busy?null:()=>setState(()=>register=!register),child:Text(register?t('Вход','Киирии'):t('Регистрация','Бэлиэтэнии'))),
       if(error!=null)Text(error!),
-    ]))))))));
+    ])))))))));
   }
 }
 class Chats extends StatefulWidget{
@@ -92,7 +92,7 @@ class Chats extends StatefulWidget{
   @override State<Chats> createState()=>_ChatsState();
 }
 class _ChatsState extends State<Chats>{
-  List<Json> chats=[];String? error;Timer? timer;late sio.Socket socket;final search=TextEditingController();int sequence=0;
+  List<Json> chats=[];String? error;Timer? timer;late sio.Socket socket;final search=TextEditingController();int sequence=0; Json? selectedChat; Timer? debounce;
   Json get saved=>{'id':widget.user['id'],'kind':'direct','title':tr(widget.sah,'Избранное','Талыллыбыт')};
   @override void initState(){super.initState();socket=sio.io(widget.api.origin,sio.OptionBuilder().setTransports(['websocket']).setAuth({'token':widget.api.token}).disableAutoConnect().build());socket.on('message_sync',(_)=>refresh());socket.on('group_sync',(_)=>refresh());socket.onConnect((_)=>refresh());socket.connect();refresh();timer=Timer.periodic(const Duration(seconds:15),(_)=>refresh());}
   Future<void> refresh()async{
@@ -100,16 +100,16 @@ class _ChatsState extends State<Chats>{
     try{final result=await widget.api.chats(search.text.trim());if(mounted&&n==sequence)setState((){chats=result;error=null;});}
     catch(e){if(mounted&&n==sequence)setState(()=>error=e.toString());}
   }
-  @override void dispose(){timer?.cancel();socket.dispose();search.dispose();super.dispose();}
+  @override void dispose(){timer?.cancel();debounce?.cancel();socket.dispose();search.dispose();super.dispose();}
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('SakhaChat'),actions:[TextButton(onPressed:widget.toggle,child:Text(widget.sah?'RU':'SAH')),IconButton(onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>ProfilePage(api:widget.api,sah:widget.sah,theme:widget.theme,palette:widget.palette)));refresh();},icon:const Icon(Icons.settings)),IconButton(onPressed:widget.logout,icon:const Icon(Icons.logout))]),
     floatingActionButton:FloatingActionButton(onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>GroupPage(api:widget.api,userId:widget.user['id'] as int,sah:widget.sah)));refresh();},child:const Icon(Icons.group_add)),
-    body:Column(children:[
-      Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,onChanged:(_)=>refresh(),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(widget.sah,'Поиск по логину','Аатынан көрдөө')))),
+    body:LayoutBuilder(builder:(context, constraints){final wide=constraints.maxWidth>=850;final list=Column(children:[
+      Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,onChanged:(_){debounce?.cancel();debounce=Timer(const Duration(milliseconds:300),refresh);},decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(widget.sah,'Поиск по логину','Аатынан көрдөө')))),
       if(error!=null)Text(error!),
       Expanded(child:RefreshIndicator(onRefresh:refresh,child:ListView(children:[for(final c in [if(search.text.trim().length<3)saved,...chats])ListTile(
         leading:CircleAvatar(child:Icon(c['kind']=='group'?Icons.group:Icons.person)),title:Text('${c['title']}'),
-        onTap:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>Conversation(api:widget.api,user:widget.user,chat:c,socket:socket,sah:widget.sah)));refresh();})])))
-    ])));
+        selected:wide&&selectedChat?['id']==c['id']&&selectedChat?['kind']==c['kind'],onTap:()async{if(wide){setState(()=>selectedChat=c);return;}await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>Conversation(api:widget.api,user:widget.user,chat:c,socket:socket,sah:widget.sah)));refresh();})])))
+    ]);return wide?Row(children:[SizedBox(width:340,child:list),const VerticalDivider(width:1),Expanded(child:selectedChat==null?Center(child:Text(tr(widget.sah,'Выберите чат','Чаты тал'))):Conversation(key:ValueKey('${selectedChat!['kind']}:${selectedChat!['id']}'),api:widget.api,user:widget.user,chat:selectedChat!,socket:socket,sah:widget.sah))]):list;}));
 }
 class Conversation extends StatefulWidget{
   const Conversation({super.key,required this.api,required this.user,required this.chat,required this.socket,required this.sah});
@@ -209,18 +209,18 @@ List<Json> messages=[];Json? reply;String query='';bool pinned=false,more=false,
           PopupMenuItem(value:'clear',child:Text(t('Убрать реакцию','Реакцияны сот')))
         ])
       ])
-    ]))));
+    ])));
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text('${widget.chat['title']}'),actions:[
     if(widget.chat['kind']=='group')IconButton(icon:const Icon(Icons.group),onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>GroupPage(api:widget.api,userId:widget.user['id'] as int,sah:widget.sah,groupId:widget.chat['id'] as int)));refresh();}),
     IconButton(icon:const Icon(Icons.search),onPressed:()async{final q=await ask(t('Поиск','Көрдөө'),query);if(q!=null&&mounted){setState((){query=q;messages=[];more=false;});refresh();}}),
     IconButton(tooltip:t('Обои чата','Чат обоһо'),icon:const Icon(Icons.wallpaper_outlined),onPressed:cycleWallpaper),
     IconButton(icon:Icon(pinned?Icons.push_pin:Icons.push_pin_outlined),onPressed:(){setState((){pinned=!pinned;messages=[];more=false;});refresh();})
-  ]),body:Container(color:Theme.of(context).brightness==Brightness.dark?null:wallpapers[wallpaper],child:Column(children:[
+  ]),body:Container(color:Theme.of(context).brightness==Brightness.dark?Color.alphaBlend(wallpapers[wallpaper].withValues(alpha:.08),Theme.of(context).colorScheme.surface):wallpapers[wallpaper],child:Column(children:[
     if(query.isNotEmpty||pinned)ListTile(title:Text(pinned?t('Закреплённые','Бигэргэтиллибит'):query),trailing:IconButton(icon:const Icon(Icons.close),onPressed:(){setState((){query='';pinned=false;messages=[];more=false;});refresh();})),
     if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!)),
-    Expanded(child:ListView(reverse:true,padding:const EdgeInsets.all(12),children:[for(final m in messages.reversed)bubble(m),if(more)TextButton(onPressed:()=>refresh(older:true),child:Text(t('Старые сообщения','Былыргы суруктар')))])),
+    Expanded(child:ListView.builder(reverse:true,padding:const EdgeInsets.all(12),itemCount:messages.length+(more?1:0),itemBuilder:(context,index){if(index==messages.length)return TextButton(onPressed:()=>refresh(older:true),child:Text(t('Старые сообщения','Былыргы суруктар')));final message=messages[messages.length-1-index];return KeyedSubtree(key:ValueKey(message['id']),child:bubble(message));})),
     if(reply!=null)ListTile(title:Text('↪ ${reply!['text']}'),trailing:IconButton(icon:const Icon(Icons.close),onPressed:()=>setState(()=>reply=null))),
     SafeArea(top:false,child:Padding(padding:const EdgeInsets.all(8),child:Row(children:[IconButton(onPressed:sending||media.recording?null:()=>attach(false),icon:const Icon(Icons.image_outlined)),IconButton(onPressed:sending?null:()=>attach(true),icon:Icon(media.recording?Icons.stop_circle:Icons.mic_none),tooltip:media.recording?'Stop & send':'Record voice'),Expanded(child:TextField(controller:input,minLines:1,maxLines:4,decoration:InputDecoration(hintText:t('Сообщение','Сурук')))),IconButton(onPressed:sending||media.recording?null:send,icon:const Icon(Icons.send))])))
-  ]));
+  ])));
 }

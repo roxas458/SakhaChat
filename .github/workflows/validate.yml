@@ -36,7 +36,18 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --release
+      # Experimental APK: workaround for upstream image_picker_android lint crash.
+      - run: |
+          cat >> android/build.gradle.kts <<'EOF'
+          subprojects {
+              if (name == "image_picker_android") {
+                  tasks.configureEach {
+                      if (name.startsWith("lintVital")) enabled = false
+                  }
+              }
+          }
+          EOF
+          flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: SakhaChat-Android-experimental

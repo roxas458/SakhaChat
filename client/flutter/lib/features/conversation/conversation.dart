@@ -12,17 +12,17 @@ class _ConversationState extends State<Conversation>{
   Future<void> loadWallpaper()async{final p=await SharedPreferences.getInstance();if(mounted)setState(()=>wallpaper=(p.getInt(wallpaperKey)??0).clamp(0,wallpapers.length-1));}
   Future<void> cycleWallpaper()async{setState(()=>wallpaper=(wallpaper+1)%wallpapers.length);final p=await SharedPreferences.getInstance();await p.setInt(wallpaperKey,wallpaper);}
 List<Json> messages=[];Json? reply;String query='';bool pinned=false,more=false,busy=false,sending=false,dirty=false;String? error;Timer? timer;
-  late final void Function(dynamic) listener;final delivered=<int>{};final media=ChatMedia();
+  late final MessageRepository repository;late final void Function(dynamic) reconnect;late final void Function(dynamic) listener;final delivered=<int>{};final media=ChatMedia();
   String t(String a,String b)=>tr(widget.sah,a,b);
   String get path=>widget.api.path(widget.chat);
-  @override void initState(){super.initState();loadWallpaper();listener=(data){if(data is Map&&data['kind']==widget.chat['kind']&&data['target']==widget.chat['id'])refresh();};widget.socket.on('message_sync',listener);timer=Timer.periodic(const Duration(seconds:25),(_)=>refresh());restoreHistory();refresh();}
-  @override void dispose(){timer?.cancel();widget.socket.off('message_sync',listener);unawaited(media.dispose());input.dispose();super.dispose();}
+  @override void initState(){super.initState();repository=MessageRepository(widget.api);reconnect=(_)=>refresh();widget.socket.on('connect',reconnect);loadWallpaper();listener=(data){if(data is Map&&data['kind']==widget.chat['kind']&&data['target']==widget.chat['id'])refresh();};widget.socket.on('message_sync',listener);timer=Timer.periodic(const Duration(seconds:25),(_)=>refresh());restoreHistory();refresh();}
+  @override void dispose(){timer?.cancel();widget.socket.off('message_sync',listener);widget.socket.off('connect',reconnect);unawaited(media.dispose());input.dispose();super.dispose();}
   Future<void> restoreHistory()async{try{final cached=await LocalHistory.read(widget.api,widget.user['id'] as int,widget.chat);if(mounted&&messages.isEmpty&&query.isEmpty&&!pinned&&cached.isNotEmpty)setState(()=>messages=cached);}catch(_){}}
   Future<void> refresh({bool older=false})async{
     if(!mounted)return;if(busy){dirty=true;return;}busy=true;final q=query,p=pinned,first=messages.isEmpty?null:messages.first['id'];
     try{
       final limit=older?40:(messages.length>40?messages.length.clamp(40,100).toInt():40);
-      final page=await widget.api.call(path,query:{'limit':'$limit',if(q.isNotEmpty)'q':q,if(p)'pinned':'1',if(older&&first!=null)'before':'$first'}) as Json;
+      final page=await repository.rawPage(widget.chat,limit:limit,query:q,pinned:p,before:older?first as int?:null);
       if(!mounted||q!=query||p!=pinned){dirty=true;return;}
       final incoming=(page['messages'] as List).cast<Json>();
       setState((){

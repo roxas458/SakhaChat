@@ -12,6 +12,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'api.dart';
+import 'features/users/data/user_repository.dart';
+import 'features/groups/data/group_repository.dart';
 import 'core/localization.dart';
 import 'device_identity.dart';
 import 'contact_trust.dart';

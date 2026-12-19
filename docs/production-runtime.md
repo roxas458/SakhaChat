@@ -1,0 +1,3 @@
+# Production runtime increment
+
+Chat search uses UserRepository; group details and member search use repositories. Conversation history uses MessageRepository rawPage to preserve media and metadata; typed message rendering remains pending. Reconnect triggers history refresh (bounded existing window, not complete catch-up). Chat invalidations are debounced and fallback polling reduced to 60 seconds. AppState tracks socket connection, event bus remains local to chat lifetime. Previous CI Flutter checks passed, backend container initialization failed before tests. New CI pending. No APK/IPA build.

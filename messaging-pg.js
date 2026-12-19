@@ -62,6 +62,8 @@ module.exports = async function registerMessaging(app, io, db, auth, validatePho
   app.post(path,auth,moderation.limit('send',60,60000),route(async (req,res,c)=>{
     if(c.kind==='direct'&&await moderation.blocked(c.user,c.target))throw fail(403,'Conversation unavailable');
     const b=req.body||{};
+    const clientId=b.clientId??null;
+    if(clientId!==null&&(typeof clientId!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(clientId)))throw fail(400,'Invalid client ID');
     let text=typeof b.text==='string'?b.text.trim():'', photo=b.photo, voice=b.voice, duration=b.voiceDuration, forwarded=0;
     if(b.forward){
       const source=await context(b.forward.kind,b.forward.target,c.user), original=await get(source,b.forward.id);
@@ -74,8 +76,11 @@ module.exports = async function registerMessaging(app, io, db, auth, validatePho
     if(b.replyTo!==undefined&&b.replyTo!==null){const x=await get(c,b.replyTo);if(x.deleted_at)throw fail(400,'Reply unavailable');reply=x.id;}
     const dur=Number.isInteger(Number(duration))&&Number(duration)>0&&Number(duration)<=60?Number(duration):0;
     const cols=c.kind==='group'?'group_id,sender_id':'receiver_id,sender_id';
-    const result=await db.prepare('INSERT INTO '+c.table+' ('+cols+',text,photo,voice,voice_duration,reply_to,forwarded) VALUES (?,?,?,?,?,?,?,?)').run(c.target,c.user,text,p.value,v.value,dur,reply,forwarded);
-    const m=await get(c,Number(result.lastInsertRowid));await notify(c,m,'created',true);res.status(201).json(await view(c,m));
+    const targetCol=c.kind==='group'?'group_id':'receiver_id';
+    const result=await db.query('INSERT INTO '+c.table+' ('+cols+',text,photo,voice,voice_duration,reply_to,forwarded,client_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(sender_id,'+targetCol+',client_id) DO NOTHING RETURNING id',[c.target,c.user,text,p.value,v.value,dur,reply,forwarded,clientId]);
+    const created=result.rowCount===1;
+    const mid=created?result.rows[0].id:(await db.query('SELECT id FROM '+c.table+' WHERE sender_id=$1 AND '+targetCol+'=$2 AND client_id=$3',[c.user,c.target,clientId])).rows[0].id;
+    const m=await get(c,mid);if(created)await notify(c,m,'created',true);res.status(created?201:200).json(await view(c,m));
   }));
   app.patch(path+'/:mid',auth,route(async (req,res,c)=>{
     const m=await get(c,req.params.mid),text=req.body?.text;

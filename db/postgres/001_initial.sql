@@ -22,4 +22,8 @@ DROP TRIGGER IF EXISTS cleanup_direct_metadata ON messages;
 CREATE TRIGGER cleanup_direct_metadata AFTER DELETE ON messages FOR EACH ROW EXECUTE FUNCTION cleanup_message_metadata('direct');
 DROP TRIGGER IF EXISTS cleanup_group_metadata ON group_messages;
 CREATE TRIGGER cleanup_group_metadata AFTER DELETE ON group_messages FOR EACH ROW EXECUTE FUNCTION cleanup_message_metadata('group');
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS client_id TEXT;
+ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS client_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS direct_client_id ON messages(sender_id,receiver_id,client_id);
+CREATE UNIQUE INDEX IF NOT EXISTS group_client_id ON group_messages(sender_id,group_id,client_id);
 COMMIT;

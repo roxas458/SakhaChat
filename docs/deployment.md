@@ -1,0 +1,3 @@
+# VPS staging
+
+Use Docker Compose with a fresh PostgreSQL database and unique credentials stored outside Git. Set DATABASE_URL and POSTGRES_PASSWORD. The app binds to localhost; configure an HTTPS reverse proxy with WebSocket upgrades and request limits. Do not expose PostgreSQL. Back up using scripts/backup-postgres.sh; restore only into a separate empty test database using pg_restore --exit-on-error --no-owner --no-acl --dbname=TEST_DATABASE_URL backup.dump (substitute the actual isolated URL). Verify account and message counts before any production recovery. Restore has not yet been executed. Single-instance deployment only; rate limits and presence are process-local. Public release requires passing CI, moderation review workflow and security review.

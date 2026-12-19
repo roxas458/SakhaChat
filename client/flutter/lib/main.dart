@@ -211,7 +211,21 @@ List<Json> messages=[];Json? reply;String query='';bool pinned=false,more=false,
       ])
     ])));
   }
+  Future<void> moderation(String action) async {
+    try {
+      final id=widget.chat['id'];
+      if(action=='report'){
+        final reason=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(title:Text(t('Причина жалобы','Үҥсүү төрүөтэ')),children:[for(final item in ['spam','harassment','other'])SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,item),child:Text(item=='spam'?t('Спам','Спам'):item=='harassment'?t('Оскорбления','Кыһалҕа'):t('Другое','Атын')))]));
+        if(reason==null)return;
+        await widget.api.call('/api/reports',method:'POST',body:{'targetId':id,'reason':reason});
+      }else{
+        await widget.api.call('/api/blocks/$id',method:action=='block'?'PUT':'DELETE');
+      }
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(t('Готово','Бэлэм'))));
+    }catch(e){if(mounted)setState(()=>error=e.toString());}
+  }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text('${widget.chat['title']}'),actions:[
+    if(widget.chat['kind']=='direct'&&widget.chat['id']!=widget.user['id'])PopupMenuButton<String>(onSelected:moderation,itemBuilder:(_)=>[PopupMenuItem(value:'block',child:Text(t('Заблокировать','Блоктаа'))),PopupMenuItem(value:'unblock',child:Text(t('Разблокировать','Блоктан таһаар'))),PopupMenuItem(value:'report',child:Text(t('Пожаловаться','Үҥсүү')))]),
     if(widget.chat['kind']=='group')IconButton(icon:const Icon(Icons.group),onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>GroupPage(api:widget.api,userId:widget.user['id'] as int,sah:widget.sah,groupId:widget.chat['id'] as int)));refresh();}),
     IconButton(icon:const Icon(Icons.search),onPressed:()async{final q=await ask(t('Поиск','Көрдөө'),query);if(q!=null&&mounted){setState((){query=q;messages=[];more=false;});refresh();}}),
     IconButton(tooltip:t('Обои чата','Чат обоһо'),icon:const Icon(Icons.wallpaper_outlined),onPressed:cycleWallpaper),

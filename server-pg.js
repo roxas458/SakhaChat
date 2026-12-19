@@ -12,6 +12,7 @@ const app = express();
 for(const method of ['get','post','put','patch','delete']){const original=app[method].bind(app);app[method]=(path,...handlers)=>original(path,...handlers.map(fn=>fn.constructor.name==='AsyncFunction'?wrap(fn):fn));}
 const server = http.createServer(app);
 const io = new Server(server);
+const safeSocket=(socket,fn)=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(()=>{const ack=args.at(-1);if(typeof ack==='function')ack({error:'Request failed'});else socket.disconnect(true);});
 
 app.disable('x-powered-by');
 app.use('/api', async (req, res, next)=> { res.set('Cache-Control', 'no-store'); next(); });
@@ -457,22 +458,22 @@ io.on('connection', async (socket)=> {
   if (!onlineUsers.has(socket.userId)) onlineUsers.set(socket.userId, new Set());
   onlineUsers.get(socket.userId).add(socket.id);
   
-  await db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId);
+  db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId).catch(()=>{});
   io.emit('online', Array.from(onlineUsers.keys()));
 
-  const userGroups = await db.prepare('SELECT group_id FROM group_members WHERE user_id = ?').all(socket.userId);
+  const userGroups = []; // delivery uses authorized user rooms
   for (const g of userGroups) {
     socket.join('group_' + Number(g.group_id));
   }
 
-  socket.on('join_group', async (data)=> {
+  socket.on('join_group', safeSocket(socket,async (data)=> {
     const { groupId } = data || {};
     const gid = parseInt(groupId, 10);
     if (!Number.isFinite(gid)) return;
     if (await isGroupMember(gid, socket.userId)) socket.join('group_' + gid);
-  });
+  }));
 
-  socket.on('typing', async (data)=> {
+  socket.on('typing', safeSocket(socket,async (data)=> {
     const { to, isTyping } = data || {};
     if (!to) return;
     const recipient = Number(to);
@@ -494,10 +495,10 @@ io.on('connection', async (socket)=> {
       }, 3000);
       typingTimers.set(key, timer);
     }
-  });
+  }));
 
   // Личное сообщение
-  socket.on('send_message', async (data, callback)=> {
+  socket.on('send_message', safeSocket(socket,async (data, callback)=> {
     const { to, text, photo, voice, voiceDuration } = data || {};
     const recipient = Number(to);
     if (!Number.isSafeInteger(recipient) || recipient < 1 || !await db.prepare('SELECT 1 FROM users WHERE id = ?').get(recipient)) return;
@@ -523,10 +524,10 @@ io.on('connection', async (socket)=> {
     if (recipient !== socket.userId) io.to('user_' + recipient).emit('new_message', msg);
     await messaging.legacy('direct', recipient, socket.userId, msg);
     if (typeof callback === 'function') callback(msg);
-  });
+  }));
 
   // Групповое сообщение
-  socket.on('send_group_message', async (data, callback)=> {
+  socket.on('send_group_message', safeSocket(socket,async (data, callback)=> {
     const { groupId, text, photo, voice, voiceDuration } = data || {};
     const gid = parseInt(groupId, 10);
     if (!Number.isFinite(gid)) return;
@@ -557,7 +558,7 @@ io.on('connection', async (socket)=> {
     for (const member of members) io.to('user_' + Number(member.user_id)).emit('new_group_message', msg);
     await messaging.legacy('group', gid, socket.userId, msg);
     if (typeof callback === 'function') callback(msg);
-  });
+  }));
 
   socket.on('disconnect', async () => {
     const connections = onlineUsers.get(socket.userId);

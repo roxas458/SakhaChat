@@ -1,0 +1,2 @@
+const {createDatabase}=require('./postgres');
+exports.create=()=>{const db=createDatabase();return {...db,prepare(sql){let n=0;sql=sql.replace(/\?/g,()=>'$'+(++n));const insert=/^INSERT INTO (users|groups|messages|group_messages)\b/i.test(sql.trim());const q=async(args)=>db.query(sql,args);return {async get(...args){return (await q(args)).rows[0];},async all(...args){return (await q(args)).rows;},async run(...args){const result=await db.query(sql+(insert?' RETURNING id':''),args);return {lastInsertRowid:result.rows[0]?.id,changes:result.rowCount};}};}};};

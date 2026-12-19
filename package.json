@@ -1,6 +1,6 @@
 {
   "name": "sakhachat",
-  "version": "1.7.0-dev.2",
+  "version": "1.7.0-dev.3",
   "main": "server-pg.js",
   "engines": {
     "node": ">=22.5.0"

@@ -8,18 +8,19 @@ class Login extends StatefulWidget{
 class _LoginState extends State<Login>{
   final host=TextEditingController(text:const String.fromEnvironment('SAKHACHAT_URL'));
   final login=TextEditingController(),pass=TextEditingController(),name=TextEditingController();
-  Api? api;Json? user;bool register=false,busy=false,remember=false;String? error;
-  final storage=const FlutterSecureStorage();
+  final session=SessionRuntime();
+  Api? get api=>session.api;Json? get user=>session.user;bool register=false,busy=false,remember=false;String? error;
+  FlutterSecureStorage get storage=>session.storage;
   @override void initState(){super.initState();restore();}
   Future<void> restore() async {
     Api? pending;
     try{final raw=await storage.read(key:'session');if(raw==null||!mounted||busy||user!=null)return;
       final saved=jsonDecode(raw) as Json;final uri=Uri.parse(saved['origin'] as String);
       if(uri.scheme!='https'||uri.host.isEmpty||uri.userInfo.isNotEmpty||uri.origin!=saved['origin'])return;
-      setState(()=>busy=true);pending=Api(uri.origin)..token=saved['token'] as String;
+      setState(()=>busy=true);pending=session.factory(uri.origin)..token=saved['token'] as String;
       final profile=await pending.call('/api/me') as Json;
       if(!mounted){pending.client.close();return;}
-      setState((){api=pending;user=profile;remember=true;host.text=uri.origin;});
+      setState((){session.adopt(pending!,profile);remember=true;host.text=uri.origin;});
       unawaited(DeviceIdentity.register(pending,profile['id'] as int).then<void>((_){}).catchError((Object _){}));
     }catch(e){pending?.client.close();if(e is ApiError&&e.status==401){try{await storage.delete(key:'session');}catch(_){}}}
     finally{if(mounted&&pending!=null)setState(()=>busy=false);}
@@ -30,10 +31,10 @@ class _LoginState extends State<Login>{
     try{
       final u=Uri.tryParse(host.text.trim());
       if(u==null||u.host.isEmpty||u.userInfo.isNotEmpty||u.hasQuery||u.hasFragment||(u.path.isNotEmpty&&u.path!='/')||(u.scheme!='https'&&!(kDebugMode&&u.scheme=='http'&&['localhost','127.0.0.1','10.0.2.2'].contains(u.host))))throw Exception('HTTPS URL required');
-      pending=Api(u.origin);final data=await pending.signIn(login.text.trim(),pass.text,register?name.text.trim():null);
+      pending=session.factory(u.origin);final data=await pending.signIn(login.text.trim(),pass.text,register?name.text.trim():null);
       if(!mounted){pending.client.close();return;}
-      if(remember&&u.scheme=='https'){await storage.write(key:'session',value:jsonEncode({'origin':u.origin,'token':pending.token}));}else{await storage.delete(key:'session');}
-      if(!mounted){pending.client.close();return;}setState((){api=pending;user=data;});pass.clear();
+      await session.persist(pending,remember);
+      if(!mounted){pending.client.close();return;}setState((){session.adopt(pending!,data);});pass.clear();
       unawaited(DeviceIdentity.register(pending,data['id'] as int).then<void>((_){}).catchError((Object _){}));
     }catch(e){pending?.client.close();if(mounted)setState(()=>error=e.toString());}
     finally{if(mounted)setState(()=>busy=false);}
@@ -42,9 +43,9 @@ class _LoginState extends State<Login>{
     try{await api!.call('/api/logout',method:'POST');}
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));return;}
     try{await LocalHistory.clear();await storage.delete(key:'session');}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
-    api?.client.close();if(mounted)setState((){api=null;user=null;});
+    session.close();if(mounted)setState((){});
   }
-  @override void dispose(){for(final c in [host,login,pass,name]){c.dispose();}api?.client.close();super.dispose();}
+  @override void dispose(){for(final c in [host,login,pass,name]){c.dispose();}session.close();super.dispose();}
   @override Widget build(BuildContext context){
     if(user!=null)return Chats(api:api!,user:user!,sah:widget.sah,toggle:widget.toggle,theme:widget.theme,palette:widget.palette,logout:logout);
     return Scaffold(body:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Theme.of(context).colorScheme.primary.withValues(alpha:.12),Theme.of(context).colorScheme.surface,Theme.of(context).colorScheme.tertiary.withValues(alpha:.08)])),child:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(28)),child:Padding(padding:const EdgeInsets.all(24),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

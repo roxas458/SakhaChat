@@ -1,6 +1,6 @@
-# SakhaChat Flutter — 1.3.0 (experimental)
+# SakhaChat Flutter — 1.4.0 (experimental)
 
-Native Flutter UI, no WebView. Android first; iOS build is unsigned. Use a current stable Flutter SDK, Java 17 and a real HTTPS SakhaChat server.
+Native Flutter UI, no WebView. Modern Material 3 interface, responsive layouts, redesigned message bubbles, persistent light/dark mode and selectable color palettes. Android first; iOS build is unsigned. Use a current stable Flutter SDK, Java 17 and a real HTTPS SakhaChat server.
 ```sh
 flutter create --platforms=android,ios --org org.sakhachat --project-name sakhachat .
 python3 tools/configure_platforms.py

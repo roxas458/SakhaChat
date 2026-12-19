@@ -14,20 +14,15 @@ class SakhaApp extends StatefulWidget{
   @override State<SakhaApp> createState()=>_SakhaAppState();
 }
 class _SakhaAppState extends State<SakhaApp>{
-  bool sah=false; ThemeMode mode=ThemeMode.system; int palette=0;
-  static const seeds=[Color(0xff5267c9),Color(0xff168778),Color(0xffa45a91),Color(0xffb77932)];
-  static const storage=FlutterSecureStorage();
-  @override void initState(){super.initState();loadAppearance();}
-  Future<void> loadAppearance()async{try{final v=await Future.wait([storage.read(key:'appearance.mode'),storage.read(key:'appearance.palette')]);if(!mounted)return;setState((){mode=v[0]=='dark'?ThemeMode.dark:v[0]=='light'?ThemeMode.light:ThemeMode.system;palette=(int.tryParse(v[1]??'0')??0).clamp(0,3).toInt();});}catch(_){} }
-  Future<void> saveAppearance()async{try{await storage.write(key:'appearance.mode',value:mode.name);await storage.write(key:'appearance.palette',value:'$palette');}catch(_){}}
+  bool sah=false; ThemeMode mode=ThemeMode.system;
   @override Widget build(BuildContext context)=>MaterialApp(title:'SakhaChat',debugShowCheckedModeBanner:false,
-    theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:seeds[palette]),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfff5f6fa),appBarTheme:const AppBarTheme(centerTitle:false,elevation:0,scrolledUnderElevation:0),cardTheme:CardThemeData(elevation:0,margin:const EdgeInsets.symmetric(vertical:5),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)))),
-    darkTheme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:seeds[palette],brightness:Brightness.dark),useMaterial3:true,appBarTheme:const AppBarTheme(centerTitle:false,elevation:0,scrolledUnderElevation:0)),
-    themeMode:mode,home:Login(sah:sah,toggle:()=>setState(()=>sah=!sah),theme:()=>setState((){mode=mode==ThemeMode.dark?ThemeMode.light:ThemeMode.dark;saveAppearance();}),paletteNext:()=>setState((){palette=(palette+1)%seeds.length;saveAppearance();})));
+    theme:ThemeData(colorSchemeSeed:const Color(0xff667eea),useMaterial3:true),
+    darkTheme:ThemeData(colorSchemeSeed:const Color(0xff667eea),brightness:Brightness.dark,useMaterial3:true),
+    themeMode:mode,home:Login(sah:sah,toggle:()=>setState(()=>sah=!sah),theme:()=>setState(()=>mode=mode==ThemeMode.dark?ThemeMode.light:ThemeMode.dark)));
 }
 class Login extends StatefulWidget{
-  const Login({super.key,required this.sah,required this.toggle,required this.theme,required this.paletteNext});
-  final bool sah;final VoidCallback toggle,theme,paletteNext;
+  const Login({super.key,required this.sah,required this.toggle,required this.theme});
+  final bool sah;final VoidCallback toggle,theme;
   @override State<Login> createState()=>_LoginState();
 }
 class _LoginState extends State<Login>{
@@ -69,10 +64,11 @@ class _LoginState extends State<Login>{
   }
   @override void dispose(){for(final c in [host,login,pass,name]){c.dispose();}api?.client.close();super.dispose();}
   @override Widget build(BuildContext context){
-    if(user!=null)return Chats(api:api!,user:user!,sah:widget.sah,toggle:widget.toggle,theme:widget.theme,paletteNext:widget.paletteNext,logout:logout);
-    return Scaffold(appBar:AppBar(actions:[IconButton(onPressed:widget.paletteNext,icon:const Icon(Icons.palette_outlined)),IconButton(onPressed:widget.theme,icon:const Icon(Icons.contrast)),TextButton(onPressed:widget.toggle,child:Text(widget.sah?'RU':'SAH'))]),
+    if(user!=null)return Chats(api:api!,user:user!,sah:widget.sah,toggle:widget.toggle,theme:widget.theme,logout:logout);
+    return Scaffold(appBar:AppBar(actions:[TextButton(onPressed:widget.toggle,child:Text(widget.sah?'RU':'SAH'))]),
     body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Container(padding:const EdgeInsets.all(26),decoration:BoxDecoration(gradient:LinearGradient(colors:[Theme.of(context).colorScheme.primary,Theme.of(context).colorScheme.tertiary],begin:Alignment.topLeft,end:Alignment.bottomRight),borderRadius:BorderRadius.circular(28)),child:Column(children:[Container(width:76,height:76,decoration:BoxDecoration(color:Colors.white.withValues(alpha:.18),borderRadius:BorderRadius.circular(24)),child:const Icon(Icons.forum_rounded,color:Colors.white,size:42)),const SizedBox(height:12),const Text('SakhaChat',style:TextStyle(fontSize:32,fontWeight:FontWeight.w800,color:Colors.white)),const Text('Кэпсэтиэх, доҕоттор!',style:TextStyle(color:Colors.white70))]),),const SizedBox(height:24),
+      const Icon(Icons.forum_rounded,size:64),const Center(child:Text('SakhaChat',style:TextStyle(fontSize:32,fontWeight:FontWeight.bold))),
+      const Center(child:Text('Кэпсэтиэх, доҕоттор!')),const SizedBox(height:24),
       TextField(controller:host,keyboardType:TextInputType.url,decoration:InputDecoration(labelText:t('Адрес сервера','Сиэрбэр аадырыһа'),hintText:'https://...')),
       TextField(controller:login,decoration:InputDecoration(labelText:t('Логин','Киирии аата'))),
       if(register)TextField(controller:name,decoration:InputDecoration(labelText:t('Имя','Аат'))),
@@ -85,8 +81,8 @@ class _LoginState extends State<Login>{
   }
 }
 class Chats extends StatefulWidget{
-  const Chats({super.key,required this.api,required this.user,required this.sah,required this.toggle,required this.theme,required this.paletteNext,required this.logout});
-  final Api api;final Json user;final bool sah;final VoidCallback toggle,theme,paletteNext;final Future<void> Function() logout;
+  const Chats({super.key,required this.api,required this.user,required this.sah,required this.toggle,required this.theme,required this.logout});
+  final Api api;final Json user;final bool sah;final VoidCallback toggle,theme;final Future<void> Function() logout;
   @override State<Chats> createState()=>_ChatsState();
 }
 class _ChatsState extends State<Chats>{
@@ -99,7 +95,7 @@ class _ChatsState extends State<Chats>{
     catch(e){if(mounted&&n==sequence)setState(()=>error=e.toString());}
   }
   @override void dispose(){timer?.cancel();socket.dispose();search.dispose();super.dispose();}
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('SakhaChat'),actions:[IconButton(onPressed:widget.paletteNext,icon:const Icon(Icons.palette_outlined)),TextButton(onPressed:widget.toggle,child:Text(widget.sah?'RU':'SAH')),IconButton(onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>ProfilePage(api:widget.api,sah:widget.sah,theme:widget.theme)));refresh();},icon:const Icon(Icons.settings)),IconButton(onPressed:widget.logout,icon:const Icon(Icons.logout))]),
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('SakhaChat'),actions:[TextButton(onPressed:widget.toggle,child:Text(widget.sah?'RU':'SAH')),IconButton(onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>ProfilePage(api:widget.api,sah:widget.sah,theme:widget.theme)));refresh();},icon:const Icon(Icons.settings)),IconButton(onPressed:widget.logout,icon:const Icon(Icons.logout))]),
     floatingActionButton:FloatingActionButton(onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>GroupPage(api:widget.api,userId:widget.user['id'] as int,sah:widget.sah)));refresh();},child:const Icon(Icons.group_add)),
     body:Column(children:[
       Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,onChanged:(_)=>refresh(),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(widget.sah,'Поиск по логину','Аатынан көрдөө')))),
@@ -181,7 +177,7 @@ class _ConversationState extends State<Conversation>{
     final mine=m['sender_id']==widget.user['id'],deleted=m['deleted_at']!=null;
     final receipts=(m['receipts'] as List?)??[],reactions=(m['reactions'] as List?)??[];
     final scheme=Theme.of(context).colorScheme;
-    return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:Container(margin:const EdgeInsets.symmetric(vertical:4),constraints:const BoxConstraints(maxWidth:560),decoration:BoxDecoration(color:mine?scheme.primaryContainer:scheme.surfaceContainerHighest,borderRadius:BorderRadius.only(topLeft:const Radius.circular(20),topRight:const Radius.circular(20),bottomLeft:Radius.circular(mine?20:5),bottomRight:Radius.circular(mine?5:20))),child:Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:Card(color:mine?scheme.primaryContainer:scheme.surfaceContainerHighest,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:500),child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       if(widget.chat['kind']=='group'&&!mine)Text('${m['sender_name']??''}',style:const TextStyle(fontWeight:FontWeight.bold)),
       if(m['pinned']==1)const Icon(Icons.push_pin,size:16),
       if(m['forwarded']==1)Text(t('Переслано','Ыытыллыбыт')),

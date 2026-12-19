@@ -1,7 +1,7 @@
 part of '../../main.dart';
 
 void main()=>runApp(const SakhaApp());
-String tr(bool sah,String ru,String sa)=>sah?sa:ru;
+String tr(bool sah,String ru,String sa)=>localize(sah,ru,sa);
 class SakhaApp extends StatefulWidget{
   const SakhaApp({super.key});
   @override State<SakhaApp> createState()=>_SakhaAppState();

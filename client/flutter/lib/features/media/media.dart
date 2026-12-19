@@ -1,6 +1,6 @@
 part of '../../mobile.dart';
 
-String loc(bool sah,String ru,String sa)=>sah?sa:ru;
+String loc(bool sah,String ru,String sa)=>localize(sah,ru,sa);
 String imageData(Uint8List bytes,int size){
   final source=img.decodeImage(bytes);if(source==null)throw FormatException('Unsupported image');
   final resized=img.copyResize(source,width:source.width>=source.height?size:null,height:source.height>source.width?size:null);

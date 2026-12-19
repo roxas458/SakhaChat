@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'api.dart';
+import 'core/localization.dart';
 import 'device_identity.dart';
 import 'contact_trust.dart';
 import 'package:qr_flutter/qr_flutter.dart';

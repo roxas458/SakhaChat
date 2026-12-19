@@ -28,7 +28,7 @@ require('./server/modules/messaging')({app,db,auth,moderation,validatePhoto,vali
 const {isGroupMember}=require('./server/modules/groups')({app,db,auth,io});
 const {broadcastPresence}=require('./server/modules/presence')({io,db,moderation,messaging,isGroupMember,validatePhoto,validateVoice});
 registerSecurity({app,db,auth,io,refreshPresence:broadcastPresence});
-app.use((err,req,res,next)=>{if(res.headersSent)return next(err);console.error('Request failed',err.code||err.name);res.status(err.status===400?400:500).json({error:'Request failed'});});
+app.use(require('./server/core/http-error'));
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`SakhaChat running on http://localhost:${PORT}`);

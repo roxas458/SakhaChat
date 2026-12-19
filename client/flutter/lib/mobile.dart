@@ -12,6 +12,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'api.dart';
+import 'device_identity.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 String loc(bool sah,String ru,String sa)=>sah?sa:ru;
 String imageData(Uint8List bytes,int size){
@@ -132,6 +134,33 @@ class _ProfilePageState extends State<ProfilePage>{
     ]
   ]));
 }
+class DevicePage extends StatefulWidget {
+ const DevicePage({super.key,required this.api,required this.sah,required this.userId});
+ final Api api;final bool sah;final int userId;
+ @override State<DevicePage> createState()=>_DevicePageState();
+}
+class _DevicePageState extends State<DevicePage>{
+ List<Json> devices=[];String? error;bool busy=false;String? localId;
+ String t(String ru,String sa)=>loc(widget.sah,ru,sa);
+ @override void initState(){super.initState();load();}
+ Future<void> load()async{
+ if(busy)return;setState(()=>busy=true);
+ try{final me=await widget.api.call('/api/me') as Json;if(me['id']==widget.userId){try{localId=(await DeviceIdentity.register(widget.api,widget.userId))['id'] as String;}catch(e){error=e.toString();}}
+ final rows=await widget.api.call('/api/devices/${widget.userId}') as List;if(mounted)setState(()=>devices=rows.cast<Json>());
+ }catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}
+ }
+ String fingerprint(Json row)=>digest.sha256.convert([...base64Decode(row['signing_key'] as String),...base64Decode(row['exchange_key'] as String)]).toString();
+ Future<void> confirm(Json row)async{
+ final controller=TextEditingController();final password=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:Text(t('Подтвердить устройство паролем','Тэрил кистэлинэн бигэргэт')),content:TextField(controller:controller,obscureText:true),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(t('Отмена','Салҕаама'))),FilledButton(onPressed:()=>Navigator.pop(ctx,controller.text),child:Text(t('Подтвердить','Бигэргэт')))]));controller.dispose();if(password==null)return;
+ try{await widget.api.call('/api/devices/${row['id']}/confirm',method:'POST',body:{'password':password});await load();}catch(e){if(mounted)setState(()=>error=e.toString());}
+ }
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(t('Ключи устройств','Тэрил күлүүстэрэ')),actions:[IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh))]),body:ListView(padding:const EdgeInsets.all(16),children:[
+ if(busy)const LinearProgressIndicator(),if(error!=null)Text(error!),
+ Text(t('Сравните отпечаток по независимому каналу. Это ещё не сквозное шифрование.','Күлүүс бэлиэтин тэҥнээ. Бу өссө E2EE буолбат.')),
+ for(final row in devices)Card(child:ListTile(title:Text(row['id']==localId?t('Это устройство','Бу тэрил'):t('Устройство','Тэрил')),subtitle:Text('${row['confirmed_at']==null?t('Не подтверждено','Бигэргэтиллибэтэх'):t('Подтверждено паролем','Кистэлэн бигэргэтиллибит')}\n${fingerprint(row)}'),onTap:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text(t('Отпечаток ключа','Күлүүс бэлиэтэ')),content:SizedBox(width:240,child:Column(mainAxisSize:MainAxisSize.min,children:[QrImageView(data:'sakhachat-key-v1:${fingerprint(row)}',backgroundColor:Colors.white,size:200),SelectableText(fingerprint(row))])))),trailing:row['id']==localId&&row['confirmed_at']==null?TextButton(onPressed:()=>confirm(row),child:Text(t('Подтвердить','Бигэргэт'))):null)),
+ ]));
+}
+
 class PrivacyPage extends StatefulWidget {
  const PrivacyPage({super.key,required this.api,required this.sah});
  final Api api;final bool sah;
@@ -166,6 +195,7 @@ class _PrivacyPageState extends State<PrivacyPage>{
  SwitchListTile(title:Text(t('Сообщения от незнакомых','Билбэт дьонтон сурук')),value:settings!['allow_new_messages']==true,onChanged:busy?null:(v)=>change('allow_new_messages',v)),
  ],
  SwitchListTile(title:Text(t('Зашифрованная локальная история','Шифрдаммыт суруктар')),value:cache,onChanged:busy?null:(v)async{try{await LocalHistory.setEnabled(v);if(mounted)setState(()=>cache=v);}catch(e){if(mounted)setState(()=>error=e.toString());}}),
+ ListTile(leading:const Icon(Icons.key),title:Text(t('Ключи устройств','Тэрил күлүүстэрэ')),onTap:()async{try{final me=await widget.api.call('/api/me') as Json;if(mounted)await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>DevicePage(api:widget.api,sah:widget.sah,userId:me['id'] as int)));}catch(e){if(mounted)setState(()=>error=e.toString());}}),
  const Divider(),Text(t('Активные сессии','Үлэлиир сессиялар'),style:Theme.of(context).textTheme.titleMedium),
  for(final session in sessions)ListTile(leading:const Icon(Icons.devices),title:Text(session['current']==true?t('Текущая сессия','Билиҥҥи сессия'):t('Другая сессия','Атын сессия')),subtitle:Text('${session['createdAt']}'),trailing:session['current']==true?null:IconButton(onPressed:busy?null:()=>remove('/api/sessions/${session['id']}'),icon:const Icon(Icons.logout))),
  const Divider(),Text(t('Заблокированные пользователи','Блоктаммыт дьон'),style:Theme.of(context).textTheme.titleMedium),

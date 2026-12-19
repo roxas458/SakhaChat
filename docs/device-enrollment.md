@@ -1,0 +1,3 @@
+# Experimental enrollment
+
+Login and restore attempt public key registration. New devices remain pending until password confirmation. This is account reauthentication, not cryptographic approval by an existing trusted device. Public directory excludes pending devices for other accounts. Fingerprints and QR codes are display-only and must be compared independently; no scanner, persistent trust pinning or key-change alert yet. Existing keys are pending after schema upgrade. Signed and one-time prekeys, atomic consumption, ratchet and encrypted transport remain unimplemented; use reviewed protocol library rather than inventing exchange. Password confirmation needs dedicated rate limits before public use. No APK or IPA build.

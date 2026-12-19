@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'mobile.dart';
+import 'device_identity.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:socket_io_client/socket_io_client.dart' as sio;
@@ -46,6 +47,7 @@ class _LoginState extends State<Login>{
       final profile=await pending.call('/api/me') as Json;
       if(!mounted){pending.client.close();return;}
       setState((){api=pending;user=profile;remember=true;host.text=uri.origin;});
+      unawaited(DeviceIdentity.register(pending,profile['id'] as int).then<void>((_){}).catchError((Object _){}));
     }catch(e){pending?.client.close();if(e is ApiError&&e.status==401){try{await storage.delete(key:'session');}catch(_){}}}
     finally{if(mounted&&pending!=null)setState(()=>busy=false);}
   }
@@ -59,6 +61,7 @@ class _LoginState extends State<Login>{
       if(!mounted){pending.client.close();return;}
       if(remember&&u.scheme=='https'){await storage.write(key:'session',value:jsonEncode({'origin':u.origin,'token':pending.token}));}else{await storage.delete(key:'session');}
       if(!mounted){pending.client.close();return;}setState((){api=pending;user=data;});pass.clear();
+      unawaited(DeviceIdentity.register(pending,data['id'] as int).then<void>((_){}).catchError((Object _){}));
     }catch(e){pending?.client.close();if(mounted)setState(()=>error=e.toString());}
     finally{if(mounted)setState(()=>busy=false);}
   }
@@ -225,6 +228,7 @@ List<Json> messages=[];Json? reply;String query='';bool pinned=false,more=false,
     }catch(e){if(mounted)setState(()=>error=e.toString());}
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text('${widget.chat['title']}'),actions:[
+    if(widget.chat['kind']=='direct'&&widget.chat['id']!=widget.user['id'])IconButton(icon:const Icon(Icons.key),onPressed:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>DevicePage(api:widget.api,sah:widget.sah,userId:widget.chat['id'] as int)))),
     if(widget.chat['kind']=='direct'&&widget.chat['id']!=widget.user['id'])PopupMenuButton<String>(onSelected:moderation,itemBuilder:(_)=>[PopupMenuItem(value:'block',child:Text(t('Заблокировать','Блоктаа'))),PopupMenuItem(value:'unblock',child:Text(t('Разблокировать','Блоктан таһаар'))),PopupMenuItem(value:'report',child:Text(t('Пожаловаться','Үҥсүү')))]),
     if(widget.chat['kind']=='group')IconButton(icon:const Icon(Icons.group),onPressed:()async{await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>GroupPage(api:widget.api,userId:widget.user['id'] as int,sah:widget.sah,groupId:widget.chat['id'] as int)));refresh();}),
     IconButton(icon:const Icon(Icons.search),onPressed:()async{final q=await ask(t('Поиск','Көрдөө'),query);if(q!=null&&mounted){setState((){query=q;messages=[];more=false;});refresh();}}),

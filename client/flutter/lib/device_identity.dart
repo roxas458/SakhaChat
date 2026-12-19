@@ -6,7 +6,9 @@ import 'api.dart';
 
 class DeviceIdentity {
  static const storage=FlutterSecureStorage();
- static Future<Json> register(Api api,int userId) async {
+ static final Map<String,Future<Json>> _pending={};
+ static Future<Json> register(Api api,int userId){final key='${api.origin}|$userId';return _pending.putIfAbsent(key,()=>_register(api,userId).whenComplete(()=>_pending.remove(key)));}
+ static Future<Json> _register(Api api,int userId) async {
   final scope='identity.v1.${digest.sha256.convert(utf8.encode('${api.origin}|$userId'))}';
   final saved=await storage.read(key:scope);
   final signing=Ed25519();

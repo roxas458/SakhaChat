@@ -102,8 +102,8 @@ class LocalHistory{
   }
 }
 class ProfilePage extends StatefulWidget{
-  const ProfilePage({super.key,required this.api,required this.sah,required this.theme});
-  final Api api;final bool sah;final VoidCallback theme;
+  const ProfilePage({super.key,required this.api,required this.sah,required this.theme,required this.palette});
+  final Api api;final bool sah;final VoidCallback theme,palette;
   @override State<ProfilePage> createState()=>_ProfilePageState();
 }
 class _ProfilePageState extends State<ProfilePage>{
@@ -125,7 +125,8 @@ class _ProfilePageState extends State<ProfilePage>{
       TextField(controller:old,obscureText:true,decoration:InputDecoration(labelText:t('Текущий пароль','Билиҥҥи кистэл'))),
       TextField(controller:password,obscureText:true,decoration:InputDecoration(labelText:t('Новый пароль','Саҥа кистэл'))),
       FilledButton(onPressed:busy?null:save,child:Text(t('Сохранить','Бигэргэт'))),
-      ListTile(title:Text(t('Переключить тему','Тиэмэни уларыт')),onTap:widget.theme),
+      ListTile(leading:const Icon(Icons.dark_mode_outlined),title:Text(t('Светлая / тёмная тема','Сырдык / хараҥа тиэмэ')),onTap:widget.theme),
+      ListTile(leading:const Icon(Icons.palette_outlined),title:Text(t('Цветовая схема','Өҥө')),subtitle:Text(t('Изменить цвет приложения','Аппликация өҥүн уларыт')),onTap:widget.palette),
       SwitchListTile(title:Text(t('Локальный кэш текста (24 ч)','Суруктары тутуу (24 с.)')),subtitle:Text(t('Шифруется на устройстве; без медиа','Тэрилгэ шифрданар')),value:cache,onChanged:(v)async{try{await LocalHistory.setEnabled(v);if(mounted)setState(()=>cache=v);}catch(e){if(mounted)setState(()=>error=e.toString());}}),
     ]
   ]));

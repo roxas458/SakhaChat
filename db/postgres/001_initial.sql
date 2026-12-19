@@ -35,4 +35,6 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS presence_visible BOOLEAN NOT NULL DEF
 CREATE TABLE IF NOT EXISTS crypto_devices(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,signing_key TEXT NOT NULL,exchange_key TEXT NOT NULL,signature TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),revoked_at TIMESTAMPTZ,UNIQUE(user_id,signing_key));
 ALTER TABLE crypto_devices ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS crypto_devices_owner ON crypto_devices(user_id) WHERE revoked_at IS NULL;
+CREATE TABLE IF NOT EXISTS crypto_prekeys(id UUID PRIMARY KEY,device_id UUID NOT NULL REFERENCES crypto_devices(id) ON DELETE CASCADE,public_key TEXT NOT NULL,signature TEXT NOT NULL,consumed_at TIMESTAMPTZ,UNIQUE(device_id,public_key));
+CREATE INDEX IF NOT EXISTS crypto_prekeys_available ON crypto_prekeys(device_id,id) WHERE consumed_at IS NULL;
 COMMIT;

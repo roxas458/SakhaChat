@@ -1,4 +1,5 @@
 const express = require('express');
+const wrap=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(args[2]);
 const http = require('http');
 const { Server } = require('socket.io');
 const bcrypt = require('bcryptjs');
@@ -8,6 +9,7 @@ async function start(){
 await db.initialize();
 
 const app = express();
+for(const method of ['get','post','put','patch','delete']){const original=app[method].bind(app);app[method]=(path,...handlers)=>original(path,...handlers.map(fn=>fn.constructor.name==='AsyncFunction'?wrap(fn):fn));}
 const server = http.createServer(app);
 const io = new Server(server);
 
@@ -54,7 +56,7 @@ function validateVoice(voice) {
 async function auth(req, res, next) {
   const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
   if (!token) return res.status(401).json({ error: 'No token' });
-  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
+  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(token);
   if (!session) return res.status(401).json({ error: 'Invalid token' });
   req.userId = Number(session.user_id);
   req.token = token;
@@ -68,11 +70,13 @@ app.post('/api/register', moderation.limit('register',10,3600000), async (req, r
   const { username, password, displayName } = req.body || {};
   if (typeof username !== 'string' || typeof password !== 'string' || typeof displayName !== 'string' || username.trim().length < 3 || username.length > 40 || !displayName.trim() || displayName.length > 40 || password.length < 8 || Buffer.byteLength(password) > 72) return res.status(400).json({ error: 'Username 3–40, display name 1–40, password at least 8 characters and at most 72 bytes' });
   try {
-    const hash = bcrypt.hashSync(password, 10);
-    const result = await db.prepare('INSERT INTO users (username, password, display_name) VALUES (?, ?, ?)').run(username, hash, displayName);
-    const newId = Number(result.lastInsertRowid);
+    const hash = await bcrypt.hash(password, 10);
     const token = crypto.randomBytes(32).toString('hex');
-    await db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, newId);
+    const newId = await db.transaction(async()=>{
+    const result = await db.prepare('INSERT INTO users (username, password, display_name) VALUES (?, ?, ?)').run(username, hash, displayName);
+    const id = Number(result.lastInsertRowid);
+    await db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, id);
+    return id;});
     res.json({ token, user: { id: newId, username, displayName, bio: '', status: '', avatar: '' } });
   } catch (e) { res.status(400).json({ error: 'Username taken' }); }
 });
@@ -82,7 +86,7 @@ app.post('/api/login', moderation.limit('login',20,60000), async (req, res)=> {
   const { username, password } = req.body || {};
   if (typeof username !== 'string' || typeof password !== 'string' || username.length > 40 || Buffer.byteLength(password) > 72) return res.status(401).json({ error: 'Invalid credentials' });
   const user = await db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-  if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: 'Invalid credentials' });
+  if (!user || !await bcrypt.compare(password, user.password)) return res.status(401).json({ error: 'Invalid credentials' });
   const token = crypto.randomBytes(32).toString('hex');
   const userId = Number(user.id);
   await db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
@@ -91,7 +95,7 @@ app.post('/api/login', moderation.limit('login',20,60000), async (req, res)=> {
 
 // Logout
 app.post('/api/logout', auth, async (req, res)=> {
-  await db.prepare('DELETE FROM sessions WHERE token = ?').run(req.token);
+  await db.prepare('DELETE FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').run(req.token);
   for (const socket of io.sockets.sockets.values()) if (socket.data.sessionToken === req.token) socket.disconnect(true);
   res.json({ ok: true });
 });
@@ -159,8 +163,8 @@ app.post('/api/profile', auth, async (req, res)=> {
     if (!currentPassword) return res.status(400).json({ error: 'Введите текущий пароль' });
     if (typeof newPassword !== 'string' || typeof currentPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72) return res.status(400).json({ error: 'Новый пароль: от 8 символов, максимум 72 байта' });
     const user = await db.prepare('SELECT password FROM users WHERE id = ?').get(req.userId);
-    if (!bcrypt.compareSync(currentPassword, user.password)) return res.status(400).json({ error: 'Текущий пароль неверен' });
-    const hash = bcrypt.hashSync(newPassword, 10);
+    if (!await bcrypt.compare(currentPassword, user.password)) return res.status(400).json({ error: 'Текущий пароль неверен' });
+    const hash = await bcrypt.hash(newPassword, 10);
     await db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash, req.userId);
     await db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.userId, req.token);
     for (const socket of io.sockets.sockets.values()) if (socket.userId === req.userId && socket.data.sessionToken !== req.token) socket.disconnect(true);
@@ -280,12 +284,14 @@ app.post('/api/groups', auth, async (req, res)=> {
   if (existing.length !== uniqueIds.length) return res.status(400).json({ error: 'Некоторые пользователи не найдены' });
 
   try {
+    const groupId = await db.transaction(async()=>{
     const result = await db.prepare('INSERT INTO groups (name, creator_id) VALUES (?, ?)').run(groupName, req.userId);
     const groupId = Number(result.lastInsertRowid);
 
     const insertMember = await db.prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)');
     await insertMember.run(groupId, req.userId);
     for (const uid of uniqueIds) await insertMember.run(groupId, uid);
+    return groupId;});
 
     for(const uid of [req.userId,...uniqueIds])io.to('user_'+uid).emit('group_sync',{groupId});
     res.json({ id: groupId, name: groupName, creatorId: req.userId, memberIds: [req.userId, ...uniqueIds] });
@@ -417,9 +423,11 @@ app.delete('/api/groups/:id', auth, async (req, res)=> {
   if (Number(group.creator_id) !== req.userId) return res.status(403).json({ error: 'Только создатель может удалить' });
 
   const formerMembers=await db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(groupId);
+  await db.transaction(async()=>{
   await db.prepare('DELETE FROM group_messages WHERE group_id = ?').run(groupId);
   await db.prepare('DELETE FROM group_members WHERE group_id = ?').run(groupId);
   await db.prepare('DELETE FROM groups WHERE id = ?').run(groupId);
+  });
   for(const u of formerMembers)io.to('user_'+u.user_id).emit('group_sync',{groupId});
   res.json({ ok: true });
 });
@@ -427,25 +435,25 @@ app.delete('/api/groups/:id', auth, async (req, res)=> {
 const messaging = await require('./messaging-pg')(app, io, db, auth, validatePhoto, validateVoice, moderation);
 
 // Socket.io
-io.use(async (socket, next)=> {
+io.use((socket,next)=>{Promise.resolve().then(async()=>{
   const token = socket.handshake.auth?.token;
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return next(new Error('Unauthorized'));
-  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
+  const session = await db.prepare('SELECT user_id FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(token);
   if (!session) return next(new Error('Unauthorized'));
   socket.userId = Number(session.user_id);
   socket.data.sessionToken = token;
   next();
-});
+}).catch(()=>next(new Error('Unauthorized')));});
 
 const onlineUsers = new Map();
 const typingTimers = new Map();
 
 io.on('connection', async (socket)=> {
   socket.join('user_' + socket.userId);
-  socket.use(async (packet, next)=> {
-    if (!await db.prepare('SELECT 1 FROM sessions WHERE token = ?').get(socket.data.sessionToken)) { socket.disconnect(true); return; }
+  socket.use((packet,next)=>{Promise.resolve().then(async()=>{
+    if (!await db.prepare('SELECT 1 FROM sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP').get(socket.data.sessionToken)) { socket.disconnect(true); return; }
     next();
-  });
+  }).catch(()=>socket.disconnect(true));});
   if (!onlineUsers.has(socket.userId)) onlineUsers.set(socket.userId, new Set());
   onlineUsers.get(socket.userId).add(socket.id);
   
@@ -569,6 +577,7 @@ io.on('connection', async (socket)=> {
   });
 });
 
+app.use((err,req,res,next)=>{if(res.headersSent)return next(err);console.error('Request failed',err.code||err.name);res.status(err.status===400?400:500).json({error:'Request failed'});});
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`SakhaChat running on http://localhost:${PORT}`);

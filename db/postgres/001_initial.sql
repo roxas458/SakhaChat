@@ -14,4 +14,12 @@ CREATE INDEX IF NOT EXISTS direct_receiver_cursor ON messages(receiver_id,sender
 CREATE INDEX IF NOT EXISTS group_cursor ON group_messages(group_id,id);
 CREATE INDEX IF NOT EXISTS group_member_user ON group_members(user_id);
 CREATE INDEX IF NOT EXISTS session_user ON sessions(user_id);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NOT NULL DEFAULT (now()+interval '30 days');
+CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS users_lower_name ON users(lower(username));
+CREATE OR REPLACE FUNCTION cleanup_message_metadata() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN DELETE FROM message_reactions WHERE kind=TG_ARGV[0] AND message_id=OLD.id; DELETE FROM message_receipts WHERE kind=TG_ARGV[0] AND message_id=OLD.id; RETURN OLD; END; $;
+DROP TRIGGER IF EXISTS cleanup_direct_metadata ON messages;
+CREATE TRIGGER cleanup_direct_metadata AFTER DELETE ON messages FOR EACH ROW EXECUTE FUNCTION cleanup_message_metadata('direct');
+DROP TRIGGER IF EXISTS cleanup_group_metadata ON group_messages;
+CREATE TRIGGER cleanup_group_metadata AFTER DELETE ON group_messages FOR EACH ROW EXECUTE FUNCTION cleanup_message_metadata('group');
 COMMIT;

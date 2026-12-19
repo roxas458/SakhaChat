@@ -30,7 +30,7 @@ module.exports = async function registerMessaging(app, io, db, auth, validatePho
     if(m.reply_to && !m.deleted_at) {
       try {const x=await get(c,m.reply_to);if(!x.deleted_at)reply={id:x.id,text:x.text.slice(0,200),sender_id:x.sender_id};} catch {}
     }
-    const reactions=m.deleted_at?[]:await db.prepare('SELECT emoji, COUNT(*) AS count, MAX(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS mine FROM message_reactions WHERE kind=? AND message_id=? GROUP BY emoji').all(c.user,c.kind,m.id);
+    const reactions=m.deleted_at?[]:await db.prepare('SELECT emoji, COUNT(*)::integer AS count, MAX(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS mine FROM message_reactions WHERE kind=? AND message_id=? GROUP BY emoji').all(c.user,c.kind,m.id);
     // Only the author sees individual receipt information; removed group members are excluded.
     const memberIds=await recipients(c);
     const receipts=Number(m.sender_id)===c.user && !m.deleted_at ? (await db.prepare('SELECT user_id,delivered_at,read_at FROM message_receipts WHERE kind=? AND message_id=?').all(c.kind,m.id)).filter(x=>memberIds.includes(Number(x.user_id))) : [];
@@ -41,7 +41,7 @@ module.exports = async function registerMessaging(app, io, db, auth, validatePho
     for(const user of await recipients(c)) {
       const target=c.kind==='group'?c.target:(user===c.user?c.target:c.user);
       io.to('user_'+user).emit('message_sync',{kind:c.kind,target,id:m.id,event});
-      if(legacy && user!==c.user) io.to('user_'+user).emit(c.kind==='group'?'new_group_message':'new_message', {...m,sender_name:await db.prepare('SELECT display_name FROM users WHERE id=?').get(m.sender_id)?.display_name||''});
+      if(legacy && user!==c.user) io.to('user_'+user).emit(c.kind==='group'?'new_group_message':'new_message', {...m,sender_name:(await db.prepare('SELECT display_name FROM users WHERE id=?').get(m.sender_id))?.display_name||''});
     }
   }
   function route(fn) {return async (req,res,next)=>{try {await fn(req,res,await context(req.params.kind,req.params.target,req.userId));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}};}
@@ -87,9 +87,11 @@ module.exports = async function registerMessaging(app, io, db, auth, validatePho
   app.delete(path+'/:mid',auth,route(async (req,res,c)=>{
     const m=await get(c,req.params.mid);
     if(Number(m.sender_id)!==c.user)throw fail(403,'Only author may delete');
+    await db.transaction(async()=>{
     await db.prepare("UPDATE "+c.table+" SET text='',photo='',voice='',voice_duration=0,reply_to=NULL,deleted_at=CURRENT_TIMESTAMP,pinned=0 WHERE id=? AND deleted_at IS NULL").run(m.id);
     await db.prepare('DELETE FROM message_reactions WHERE kind=? AND message_id=?').run(c.kind,m.id);
     await db.prepare('DELETE FROM message_receipts WHERE kind=? AND message_id=?').run(c.kind,m.id);
+    });
     await notify(c,m,'deleted');res.json({ok:true});
   }));
   app.put(path+'/:mid/reaction',auth,route(async (req,res,c)=>{

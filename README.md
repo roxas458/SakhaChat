@@ -2,19 +2,21 @@
 
 SakhaChat is an open-source cross-platform messenger with Sakha and Russian interfaces, real-time private and group conversations, media sharing and native Flutter clients.
 
-**Development release 1.4.0 — Flutter migration.** Built with Flutter, Dart, Node.js, Express, Socket.IO and SQLite. MIT licensed. Android experimental builds via GitHub Actions; iOS and desktop remain development targets.
+**Development release 1.7.0-dev.7 — Modular server architecture.** Built with Flutter, Dart, Node.js, Express, Socket.IO and PostgreSQL, with a legacy SQLite server. MIT licensed. Android experimental builds via GitHub Actions; iOS and desktop remain development targets.
 
 ## Local development
 
-Requires Node.js 22.5+ with SQLite support.
+Requires Node.js 22.5+ and PostgreSQL for the default server.
 
 ```sh
 npm install
 npm run check
-npm start
+npm test
 ```
 
-Open http://localhost:3000. Use PORT and DATABASE_PATH to configure the server.
+Set `DATABASE_URL` in the environment, run `npm run db:init`, then `npm start`. Open http://localhost:3000. Use `PORT` to configure the listening port.
+
+For legacy SQLite development, use `npm run start:sqlite` with `DATABASE_PATH`.
 Back up the SQLite database before migration. Never commit databases or credentials.
 
 ## Features

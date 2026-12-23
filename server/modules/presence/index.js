@@ -28,7 +28,7 @@ io.on('connection', async (socket)=> {
   onlineUsers.get(socket.userId).add(socket.id);
   
   db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId).catch(()=>{});
-  await broadcastPresence().catch(()=>{});
+  void broadcastPresence().catch(()=>{});
 
   const userGroups = []; // delivery uses authorized user rooms
   for (const g of userGroups) {
@@ -37,8 +37,10 @@ io.on('connection', async (socket)=> {
 
   socket.on('join_group', safeSocket(socket,async (data)=> {
     const { groupId } = data || {};
-    const gid = parseInt(groupId, 10);
-    if (!Number.isFinite(gid)) return;
+    if (typeof groupId !== 'number' && typeof groupId !== 'string') return;
+    if (typeof groupId === 'string' && !/^[1-9]\d*$/.test(groupId)) return;
+    const gid = Number(groupId);
+    if (!Number.isSafeInteger(gid) || gid <= 0) return;
     if (await isGroupMember(gid, socket.userId)) socket.join('group_' + gid);
   }));
 
@@ -53,7 +55,7 @@ io.on('connection', async (socket)=> {
 
     io.to(receiverSocket).emit('user_typing', { from: socket.userId, isTyping: !!isTyping });
 
-    const key = socket.userId + ':' + to;
+    const key = socket.userId + ':' + recipient;
     if (typingTimers.has(key)) {
       clearTimeout(typingTimers.get(key));
       typingTimers.delete(key);
@@ -81,7 +83,7 @@ io.on('connection', async (socket)=> {
       }
     }
     
-    await db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId);
+    await db.prepare('UPDATE users SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(socket.userId).catch(()=>{});
     await broadcastPresence().catch(()=>{});
   });
 });
